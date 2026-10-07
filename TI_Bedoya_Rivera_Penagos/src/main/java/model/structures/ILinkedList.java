@@ -1,4 +1,4 @@
-package structures;
+package model.structures;
 
     /**
      * ADT LinkedList: a finite sequence of elements &lt;e1, e2, ..., en&gt;, n &gt;= 0.

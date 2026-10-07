@@ -1,7 +1,7 @@
-package structures;
+package model.structures;
 
 import exceptions.EmptyStructureException;
-import structures.ILinkedList;
+
 import java.io.Serializable;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
