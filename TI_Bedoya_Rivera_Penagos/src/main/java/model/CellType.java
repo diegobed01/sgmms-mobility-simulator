@@ -7,5 +7,9 @@ package model;
  * </pre>
  */
 public enum CellType {
-
+    ROAD,
+    OBSTACLE,
+    RESIDENTIAL,
+    COMMERCIAL,
+    MAIN_ROAD
 }
