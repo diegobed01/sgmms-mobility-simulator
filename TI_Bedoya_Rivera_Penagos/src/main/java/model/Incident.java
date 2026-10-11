@@ -1,33 +1,40 @@
 package model;
 
 import java.io.Serializable;
-import java.time.LocalDateTime;
-import java.util.Objects;
 
+import java.time.LocalDateTime;
+
+/**
+ * An incident of the city. Its state can only be changed through the IncidentManager
+ * (the setters are package-private), so nobody can skip the transition rules (N7).
+ * generationTime and resolutionTime are absolute simulation seconds (N1);
+ * generatedAt is only informative and never takes part in the priority comparison (N2).
+ */
 public class Incident implements Serializable {
+
     private static final long serialVersionUID = 1L;
 
     private final String id;
     private final IncidentType type;
-    private final int x;
-    private final int y;
+    private final Position location;
     private final Severity severity;
     private final String description;
+    private final int generationTime;
     private final LocalDateTime generatedAt;
-    private IncidentStatus status;
-    private String assignedVehicleId;
-    private LocalDateTime resolvedAt;
 
-    public Incident(String id, IncidentType type, int x, int y, Severity severity, String description,
-                    LocalDateTime generatedAt) {
+    private IncidentStatus status = IncidentStatus.PENDING;
+    private String assignedVehicleId;
+    private Integer resolutionTime; // null = not defined yet
+
+    public Incident(String id, IncidentType type, Position location, Severity severity,
+                    String description, int generationTime, LocalDateTime generatedAt) {
         this.id = id;
         this.type = type;
-        this.x = x;
-        this.y = y;
+        this.location = location;
         this.severity = severity;
         this.description = description;
+        this.generationTime = generationTime;
         this.generatedAt = generatedAt;
-        this.status = IncidentStatus.PENDING;
     }
 
     public String getId() {
@@ -38,12 +45,8 @@ public class Incident implements Serializable {
         return type;
     }
 
-    public int getX() {
-        return x;
-    }
-
-    public int getY() {
-        return y;
+    public Position getLocation() {
+        return location;
     }
 
     public Severity getSeverity() {
@@ -54,6 +57,10 @@ public class Incident implements Serializable {
         return description;
     }
 
+    public int getGenerationTime() {
+        return generationTime;
+    }
+
     public LocalDateTime getGeneratedAt() {
         return generatedAt;
     }
@@ -62,40 +69,29 @@ public class Incident implements Serializable {
         return status;
     }
 
-    public void setStatus(IncidentStatus status) {
-        this.status = status;
-    }
-
     public String getAssignedVehicleId() {
         return assignedVehicleId;
     }
 
-    public void setAssignedVehicleId(String assignedVehicleId) {
+    /** @return the absolute resolution instant in seconds, or null if the incident is not resolved. */
+    public Integer getResolutionTime() {
+        return resolutionTime;
+    }
+
+    void setStatus(IncidentStatus status) {
+        this.status = status;
+    }
+
+    void setAssignedVehicleId(String assignedVehicleId) {
         this.assignedVehicleId = assignedVehicleId;
     }
 
-    public LocalDateTime getResolvedAt() {
-        return resolvedAt;
-    }
-
-    public void setResolvedAt(LocalDateTime resolvedAt) {
-        this.resolvedAt = resolvedAt;
+    void setResolutionTime(Integer resolutionTime) {
+        this.resolutionTime = resolutionTime;
     }
 
     @Override
-    public boolean equals(Object o) {
-        if (this == o) {
-            return true;
-        }
-        if (!(o instanceof Incident)) {
-            return false;
-        }
-        Incident incident = (Incident) o;
-        return Objects.equals(id, incident.id);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(id);
+    public String toString() {
+        return id + " [" + type + ", " + severity + ", " + status + ", " + location + "]";
     }
 }
