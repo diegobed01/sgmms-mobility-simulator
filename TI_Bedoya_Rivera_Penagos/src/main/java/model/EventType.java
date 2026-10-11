@@ -1,4 +1,5 @@
 package model;
 
-public class EventType {
+public enum EventType {
+    INCIDENT_GENERATED, INCIDENT_RESOLVED, VEHICLE_STATUS_CHANGED
 }
