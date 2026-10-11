@@ -1,24 +1,30 @@
 package model;
 
 import java.io.Serializable;
-import java.util.Objects;
 
+import model.structures.LinkedList;
+
+/**
+ * Attention vehicle. Only the fields needed by the accident detection (RF-4) are used for now;
+ * RF-6 (VehicleManager) will add the life-cycle rules. State setters are package-private on purpose.
+ * plannedRoute is the full planned path; the estimated arrival time at a cell is the number of steps
+ * between the vehicle's current position and that cell inside the route.
+ */
 public class Vehicle implements Serializable {
+
     private static final long serialVersionUID = 1L;
 
     private final String id;
     private final VehicleType type;
-    private int x;
-    private int y;
-    private VehicleStatus status;
+    private Position position;
+    private VehicleStatus status = VehicleStatus.AVAILABLE;
     private String assignedIncidentId;
+    private LinkedList<Position> plannedRoute;
 
-    public Vehicle(String id, VehicleType type, int x, int y) {
+    public Vehicle(String id, VehicleType type, Position position) {
         this.id = id;
         this.type = type;
-        this.x = x;
-        this.y = y;
-        this.status = VehicleStatus.AVAILABLE;
+        this.position = position;
     }
 
     public String getId() {
@@ -29,49 +35,41 @@ public class Vehicle implements Serializable {
         return type;
     }
 
-    public int getX() {
-        return x;
-    }
-
-    public int getY() {
-        return y;
-    }
-
-    public void setPosition(int x, int y) {
-        this.x = x;
-        this.y = y;
+    public Position getPosition() {
+        return position;
     }
 
     public VehicleStatus getStatus() {
         return status;
     }
 
-    public void setStatus(VehicleStatus status) {
-        this.status = status;
-    }
-
     public String getAssignedIncidentId() {
         return assignedIncidentId;
     }
 
-    public void setAssignedIncidentId(String assignedIncidentId) {
+    /** @return the planned route, or null if the vehicle has none. */
+    public LinkedList<Position> getPlannedRoute() {
+        return plannedRoute;
+    }
+
+    void setPosition(Position position) {
+        this.position = position;
+    }
+
+    void setStatus(VehicleStatus status) {
+        this.status = status;
+    }
+
+    void setAssignedIncidentId(String assignedIncidentId) {
         this.assignedIncidentId = assignedIncidentId;
     }
 
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) {
-            return true;
-        }
-        if (!(o instanceof Vehicle)) {
-            return false;
-        }
-        Vehicle vehicle = (Vehicle) o;
-        return Objects.equals(id, vehicle.id);
+    void setPlannedRoute(LinkedList<Position> plannedRoute) {
+        this.plannedRoute = plannedRoute;
     }
 
     @Override
-    public int hashCode() {
-        return Objects.hash(id);
+    public String toString() {
+        return id + " [" + type + ", " + status + ", " + position + "]";
     }
 }
