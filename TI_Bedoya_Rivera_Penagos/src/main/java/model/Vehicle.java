@@ -1,6 +1,8 @@
 package model;
+import java.io.Serializable;
 
-public class Vehicle {
+public class Vehicle implements Serializable{
+    private static final long serialVersionUID = 1L;
     private final String id;
     private final VehicleType type;
     private final Position position;

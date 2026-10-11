@@ -1,6 +1,10 @@
 package model;
 
-public class Incident {
+import java.io.Serializable;
+
+
+public class Incident implements Serializable{
+    private static final long serialVersionUID = 1L;
     private final String id;
     private final IncidentType type;
     private final Position position;
