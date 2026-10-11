@@ -92,4 +92,9 @@ public class CityMap {
     public boolean isWalkable(Position position) {
         return position != null && isWalkable(position.getX(), position.getY());
     }
+
+    /** Multiplies the weight of the road a-b by the given factor (RF-12 tests). Not implemented yet. */
+    public void applyCongestion(Position a, Position b, double factor) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 }
