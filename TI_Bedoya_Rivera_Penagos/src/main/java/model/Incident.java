@@ -8,6 +8,8 @@ public class Incident {
     private final String description;
     private IncidentStatus status = IncidentStatus.PENDING;
     private String assignedVehicleId;
+    private int generationTime = 0;
+    private int resolutionTime = -1; // -1 = undefined
 
     public Incident(String id, IncidentType type, Position position, Severity severity, String description) {
         this.id = id;
@@ -25,4 +27,9 @@ public class Incident {
     public void setStatus(IncidentStatus status) { this.status = status; }
     public String getAssignedVehicleId() { return assignedVehicleId; }
     public void setAssignedVehicleId(String assignedVehicleId) { this.assignedVehicleId = assignedVehicleId; }
+    public int getGenerationTime() { return generationTime; }
+    public void setGenerationTime(int generationTime) { this.generationTime = generationTime; }
+    public int getResolutionTime() { return resolutionTime; }
+    public void setResolutionTime(int resolutionTime) { this.resolutionTime = resolutionTime; }
 }
+
