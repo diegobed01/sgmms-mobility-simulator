@@ -1,30 +1,43 @@
 package model;
 
-import java.io.Serializable;
+import exceptions.InvalidMapException;
+import exceptions.InvalidPositionException;
 
 /**
- * City grid. For RF1 the only contract used is the map limits (100x100, x and y in 0..99).
+ * Grid representation of the city. The matrix is read by rows: grid[y][x].
+ * Codes: 0 road, 1 obstacle, 2 residential, 3 commercial, 4 main road.
+ * "Restricted zone" is a synonym of OBSTACLE (N5): every other cell inside the map is walkable.
  */
-public class CityMap implements Serializable {
-    private static final long serialVersionUID = 1L;
+public class CityMap {
 
-    public static final int DEFAULT_SIZE = 100;
-
+    private final CellType[][] cells;
     private final int width;
     private final int height;
-    private final CellType[][] cells;
 
-    public CityMap() {
-        this(DEFAULT_SIZE, DEFAULT_SIZE);
-    }
-
-    public CityMap(int width, int height) {
-        this.width = width;
-        this.height = height;
+    /**
+     * Builds a map from a rectangular matrix of codes between 0 and 4.
+     * <p>Time: best O(n), average O(n), worst O(n) with n = rows x columns.
+     * Space: O(n) (a defensive copy of the cells).</p>
+     *
+     * @throws InvalidMapException if the matrix is null, empty, not rectangular or has an unknown code
+     */
+    public CityMap(int[][] grid) throws InvalidMapException {
+        if (grid == null || grid.length == 0) {
+            throw new InvalidMapException("La matriz del mapa no puede ser nula ni vacía.");
+        }
+        if (grid[0] == null || grid[0].length == 0) {
+            throw new InvalidMapException("La matriz del mapa no puede tener filas vacías.");
+        }
+        this.height = grid.length;
+        this.width = grid[0].length;
         this.cells = new CellType[height][width];
         for (int row = 0; row < height; row++) {
+            if (grid[row] == null || grid[row].length != width) {
+                throw new InvalidMapException("La matriz del mapa debe ser rectangular: la fila " + row
+                        + " tiene una longitud distinta a " + width + ".");
+            }
             for (int col = 0; col < width; col++) {
-                cells[row][col] = CellType.ROAD;
+                cells[row][col] = CellType.fromCode(grid[row][col]);
             }
         }
     }
@@ -37,15 +50,46 @@ public class CityMap implements Serializable {
         return height;
     }
 
+    /** @return true if the coordinate is inside the map limits. Time O(1), space O(1). */
     public boolean isInside(int x, int y) {
         return x >= 0 && x < width && y >= 0 && y < height;
     }
 
-    public CellType getCell(int x, int y) {
+    public boolean isInside(Position position) {
+        return position != null && isInside(position.getX(), position.getY());
+    }
+
+    /**
+     * Returns the cell type of a coordinate.
+     * <p>Time: O(1) in every case. Space: O(1).</p>
+     *
+     * @throws InvalidPositionException if the coordinate is outside the map
+     */
+    public CellType getCellType(int x, int y) throws InvalidPositionException {
+        if (!isInside(x, y)) {
+            throw new InvalidPositionException("La posición (" + x + "," + y + ") está fuera del mapa de "
+                    + height + " filas x " + width + " columnas.");
+        }
         return cells[y][x];
     }
 
-    public void setCell(int x, int y, CellType type) {
-        cells[y][x] = type;
+    public CellType getCellType(Position position) throws InvalidPositionException {
+        if (position == null) {
+            throw new InvalidPositionException("La posición no puede ser nula.");
+        }
+        return getCellType(position.getX(), position.getY());
+    }
+
+    /**
+     * A cell is walkable if it is inside the map and is not an obstacle (N5).
+     * It never throws: a coordinate outside the map simply is not walkable.
+     * <p>Time: O(1). Space: O(1).</p>
+     */
+    public boolean isWalkable(int x, int y) {
+        return isInside(x, y) && cells[y][x] != CellType.OBSTACLE;
+    }
+
+    public boolean isWalkable(Position position) {
+        return position != null && isWalkable(position.getX(), position.getY());
     }
 }
