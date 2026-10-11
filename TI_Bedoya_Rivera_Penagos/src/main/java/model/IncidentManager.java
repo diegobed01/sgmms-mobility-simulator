@@ -117,16 +117,16 @@ public class IncidentManager {
      * @param resolutionTime absolute resolution instant in seconds; only valid together with RESOLVED
      * @throws IncidentNotFoundException       if the incident does not exist
      * @throws VehicleNotFoundException        if the vehicle does not exist
-     * @throws InvalidStateTransitionException if the transition is not allowed
+     * @throws InvalidStatusTransitionException if the transition is not allowed
      * @throws InvalidIncidentException        if the resolution time is missing, inconsistent or misplaced
      */
     public Incident updateIncident(String id, IncidentStatus newStatus, String vehicleId, Integer resolutionTime)
-            throws IncidentNotFoundException, VehicleNotFoundException, InvalidStateTransitionException,
+            throws IncidentNotFoundException, VehicleNotFoundException, InvalidStatusTransitionException,
             InvalidIncidentException {
         Incident incident = findIncidentById(id);
 
         if (incident.getStatus() == IncidentStatus.RESOLVED) {
-            throw new InvalidStateTransitionException("El incidente " + id + " ya está resuelto y no admite cambios.");
+            throw new InvalidStatusTransitionException("El incidente " + id + " ya está resuelto y no admite cambios.");
         }
         String vehicleAfterUpdate = incident.getAssignedVehicleId();
         if (vehicleId != null) {
@@ -142,7 +142,7 @@ public class IncidentManager {
         if (changesStatus) {
             if (incident.getStatus() == IncidentStatus.PENDING && newStatus == IncidentStatus.IN_PROGRESS) {
                 if (vehicleAfterUpdate == null) {
-                    throw new InvalidStateTransitionException(
+                    throw new InvalidStatusTransitionException(
                             "El incidente " + id + " no puede pasar a EN PROCESO sin un vehículo asignado.");
                 }
             } else if (incident.getStatus() == IncidentStatus.IN_PROGRESS && newStatus == IncidentStatus.RESOLVED) {
@@ -154,7 +154,7 @@ public class IncidentManager {
                             + " s) no puede ser menor al de generación (" + incident.getGenerationTime() + " s).");
                 }
             } else {
-                throw new InvalidStateTransitionException("Transición no permitida: "
+                throw new InvalidStatusTransitionException("Transición no permitida: "
                         + incident.getStatus() + " -> " + newStatus + ".");
             }
         }
