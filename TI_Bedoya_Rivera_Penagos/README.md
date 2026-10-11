@@ -78,12 +78,11 @@ Se reportan 15 commits por entrega. Cada iteración indica el SHA del commit en 
 
 Funcionalidades evaluadas: RF21 a RF28 (8).
 
-> **Nota:** las iteraciones 1 a 4 se midieron de forma retroactiva. Las pruebas unitarias de cada estructura se ejecutaron sobre su código, que no cambió después del commit en el que se agregó. La iteración 5 corresponde al commit que completa la entrega: implementa `Stack`, integra las estructuras al modelo y agrega las pruebas de integración.
 
 | Iteración | Commit SHA | Contenido | Pruebas | Fallos | Densidad de fallos | Confiabilidad | Completitud |
 |---|---|---|---|---|---|---|---|
-| 1 | `xxxxxxx` | LinkedList | 8 | 0 | 0.0000 | 1.0000 | 1.00 |
-| 2 | `xxxxxxx` | + HashTable | 15 | 0 | 0.0000 | 1.0000 | 1.88 |
-| 3 | `xxxxxxx` | + BinarySearchTree | 19 | 0 | 0.0000 | 1.0000 | 2.38 |
-| 4 | `xxxxxxx` | + Queue | 26 | 0 | 0.0000 | 1.0000 | 3.25 |
-| 5 | `xxxxxxx` | + Stack, PriorityQueue integrada, RF21–RF28 e integración | 63 | 0 | 0.0000 | 1.0000 | 7.88 |
+| 1 | `06757a2` | LinkedList | 8 | 0 | 0.0000 | 1.0000 | 1.00 |
+| 2 | `76f794f` | + HashTable | 15 | 0 | 0.0000 | 1.0000 | 1.88 |
+| 3 | `4e3d18c` | + BinarySearchTree | 19 | 0 | 0.0000 | 1.0000 | 2.38 |
+| 4 | `c5b6e77` | + Queue | 26 | 0 | 0.0000 | 1.0000 | 3.25 |
+| 5 | `91447b9` | + Stack, PriorityQueue integrada, RF21–RF28 e integración | 63 | 0 | 0.0000 | 1.0000 | 7.88 |
