@@ -15,7 +15,7 @@ public class SimulationEvent implements Serializable {
     private final int time;
 
     /**
-     * @param time simulation second when the event happened
+     * @param time simulation second when the action happened
      */
     public SimulationEvent(EventType type, String message, int time) {
         this.type = type;
