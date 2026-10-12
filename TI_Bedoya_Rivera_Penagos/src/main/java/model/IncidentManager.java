@@ -52,6 +52,9 @@ public class IncidentManager implements IncidentLookup {
     public IncidentManager(CityMap map) {
         this(map, new SimulationClock(), null);
     }
+    public Incident updateIncident(String id, IncidentStatus newStatus, String vehicleId, Integer resolutionTime) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 
     public IncidentManager(CityMap map, SimulationClock clock, VehicleLookup vehicleLookup) {
         this.map = map;
