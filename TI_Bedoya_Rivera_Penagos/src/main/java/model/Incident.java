@@ -2,38 +2,95 @@ package model;
 
 import java.io.Serializable;
 
+import java.time.LocalDateTime;
 
-public class Incident implements Serializable{
+/**
+ * An incident of the city. Its state can only be changed through the IncidentManager
+ * (the setters are package-private), so nobody can skip the transition rules (N7).
+ * generationTime and resolutionTime are absolute simulation seconds (N1);
+ * generatedAt is only informative and never takes part in the priority comparison (N2).
+ */
+public class Incident implements Serializable {
+
     private static final long serialVersionUID = 1L;
     private final String id;
     private final IncidentType type;
-    private final Position position;
+    private final Position location;
     private final Severity severity;
     private final String description;
+    private final int generationTime;
+    private final LocalDateTime generatedAt;
+
     private IncidentStatus status = IncidentStatus.PENDING;
     private String assignedVehicleId;
-    private int generationTime = 0;
-    private int resolutionTime = -1; // -1 = undefined
+    private Integer resolutionTime; // null = not defined yet
 
-    public Incident(String id, IncidentType type, Position position, Severity severity, String description) {
+    public Incident(String id, IncidentType type, Position location, Severity severity,
+                    String description, int generationTime, LocalDateTime generatedAt) {
         this.id = id;
         this.type = type;
-        this.position = position;
+        this.location = location;
         this.severity = severity;
         this.description = description;
-}
-    public String getId() { return id; }
-    public IncidentType getType() { return type; }
-    public Position getPosition() { return position; }
-    public Severity getSeverity() { return severity; }
-    public String getDescription() { return description; }
-    public IncidentStatus getStatus() { return status; }
-    public void setStatus(IncidentStatus status) { this.status = status; }
-    public String getAssignedVehicleId() { return assignedVehicleId; }
-    public void setAssignedVehicleId(String assignedVehicleId) { this.assignedVehicleId = assignedVehicleId; }
-    public int getGenerationTime() { return generationTime; }
-    public void setGenerationTime(int generationTime) { this.generationTime = generationTime; }
-    public int getResolutionTime() { return resolutionTime; }
-    public void setResolutionTime(int resolutionTime) { this.resolutionTime = resolutionTime; }
-}
+        this.generationTime = generationTime;
+        this.generatedAt = generatedAt;
+    }
 
+    public String getId() {
+        return id;
+    }
+
+    public IncidentType getType() {
+        return type;
+    }
+
+    public Position getLocation() {
+        return location;
+    }
+
+    public Severity getSeverity() {
+        return severity;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public int getGenerationTime() {
+        return generationTime;
+    }
+
+    public LocalDateTime getGeneratedAt() {
+        return generatedAt;
+    }
+
+    public IncidentStatus getStatus() {
+        return status;
+    }
+
+    public String getAssignedVehicleId() {
+        return assignedVehicleId;
+    }
+
+    /** @return the absolute resolution instant in seconds, or null if the incident is not resolved. */
+    public Integer getResolutionTime() {
+        return resolutionTime;
+    }
+
+    void setStatus(IncidentStatus status) {
+        this.status = status;
+    }
+
+    void setAssignedVehicleId(String assignedVehicleId) {
+        this.assignedVehicleId = assignedVehicleId;
+    }
+
+    void setResolutionTime(Integer resolutionTime) {
+        this.resolutionTime = resolutionTime;
+    }
+
+    @Override
+    public String toString() {
+        return id + " [" + type + ", " + severity + ", " + status + ", " + location + "]";
+    }
+}
