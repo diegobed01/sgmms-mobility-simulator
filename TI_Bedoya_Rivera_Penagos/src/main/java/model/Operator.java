@@ -11,28 +11,6 @@ import model.structures.Stack;
  */
 public class Operator {
 
-    private final CityMap map;
-    private Position position;
-    private final Stack<Movement> movementHistory = new Stack<>();
-
-    /**
-     * @throws InvalidPositionException if the map is null or the starting cell is not walkable
-     */
-    public Operator(CityMap map, Position start) throws InvalidPositionException {
-        if (map == null) {
-            throw new InvalidPositionException("El mapa del operador no puede ser nulo.");
-        }
-        if (!map.isWalkable(start)) {
-            throw new InvalidPositionException("La posición inicial " + start + " no es transitable.");
-        }
-        this.map = map;
-        this.position = start;
-    }
-
-    public Position getPosition() {
-        return position;
-    }
-
     /**
      * Moves the operator one cell. If the destination is outside the map or is an obstacle
      * (restricted zone, N5) the position does not change.
@@ -56,32 +34,33 @@ public class Operator {
         position = target;
         return position;
     }
+    public Operator(CityMap map, Position position, OperatorHistory history) {
+        this.map = map;
+        this.position = position;
+        this.history = history;
+    }
+
+
+    private final CityMap map;
+    private Position position;
+    private final Stack<Movement> movementHistory = new Stack<>();
 
     /**
-     * Undoes the last valid movement (U key / "Undo" button, RF21): pops it from the stack and
-     * restores the previous position.
-     * <p>Time: O(1) in every case (pop on the head of the list). Space: O(1).</p>
-     *
-     * @return the undone movement
-     * @throws EmptyStructureException if there are no movements to undo; the view must catch it and
-     *                                 show the message without closing the application
+     * @throws InvalidPositionException if the map is null or the starting cell is not walkable
      */
-    public Movement undo() throws EmptyStructureException {
-        if (movementHistory.isEmpty()) {
-            throw new EmptyStructureException("No hay movimientos para deshacer.");
+    public Operator(CityMap map, Position start) throws InvalidPositionException {
+        if (map == null) {
+            throw new InvalidPositionException("El mapa del operador no puede ser nulo.");
         }
-        Movement last = movementHistory.pop();
-        position = last.getFrom();
-        return last;
+        if (!map.isWalkable(start)) {
+            throw new InvalidPositionException("La posición inicial " + start + " no es transitable.");
+        }
+        this.map = map;
+        this.position = start;
     }
 
-    /** @return the last movement without removing it, or null if there is none. Time O(1). */
-    public Movement getLastMovement() {
-        return movementHistory.isEmpty() ? null : movementHistory.peek();
+    public Position getPosition() {
+        return position;
     }
-
-    /** @return how many movements can be undone. Time O(1). */
-    public int getMovementCount() {
-        return movementHistory.size();
     }
 }
