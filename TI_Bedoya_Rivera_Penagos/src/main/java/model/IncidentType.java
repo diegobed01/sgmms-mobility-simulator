@@ -1,5 +1,10 @@
 package model;
 
+/**
+ * Types of emergency managed by SGMMS (RF1).
+ */
 public enum IncidentType {
-    ROBBERY, FIRE, ACCIDENT
+    ACCIDENT,
+    THEFT,
+    FIRE
 }
