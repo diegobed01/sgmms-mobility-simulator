@@ -1,4 +1,5 @@
 package model;
+import java.io.Serializable;
 
 import java.io.Serializable;
 import java.util.Objects;
@@ -8,7 +9,6 @@ import java.util.Objects;
  */
 public final class Position implements Serializable {
     private static final long serialVersionUID = 1L;
-
     private final int x;
     private final int y;
 
