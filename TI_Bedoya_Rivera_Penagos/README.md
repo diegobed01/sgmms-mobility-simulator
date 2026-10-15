@@ -9,11 +9,11 @@ Prototipo en Java para la Alcaldía de Palmira. Un operador municipal observa un
 
 ## Integrantes
 
-| Nombre | Código |
+| Nombre |
 |---|---|
-| _Nombre_ Bedoya | A00XXXXXX |
-| _Nombre_ Rivera | A00XXXXXX |
-| _Nombre_ Penagos | A00XXXXXX |
+| Diego Bedoya | 
+| Martin Rivera | 
+| Juan David Penagos | 
 
 ## Tecnologías
 
