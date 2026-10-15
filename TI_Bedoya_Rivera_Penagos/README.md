@@ -10,7 +10,6 @@ Prototipo en Java para la Alcaldía de Palmira. Un operador municipal observa un
 ## Integrantes
 
 | Nombre |
-|---|---|
 | Diego Bedoya | 
 | Martin Rivera | 
 | Juan David Penagos | 
