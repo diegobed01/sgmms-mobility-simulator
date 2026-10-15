@@ -1,5 +1,6 @@
 package model;
 
+import exceptions.EmptyStructureException;
 import exceptions.IncidentNotFoundException;
 import exceptions.InvalidIncidentException;
 import exceptions.InvalidStatusTransitionException;
@@ -7,26 +8,39 @@ import exceptions.VehicleNotFoundException;
 import model.structures.BinarySearchTree;
 import model.structures.HashTable;
 import model.structures.LinkedList;
+import model.structures.PriorityQueue;
+import model.structures.Queue;
 
 import java.time.LocalDateTime;
 
 /**
  * Registers, queries and updates the incidents (RF-3) and answers priority queries (RF-5).
- * It keeps three structures consistent with each other:
+ * It keeps four structures consistent with each other:
  * <ul>
- *   <li>a binary search tree with the ACTIVE incidents (PENDING or IN_PROGRESS), ordered by priority;</li>
- *   <li>a priority queue (heap) with the same active incidents, to read the most urgent one in O(1);</li>
- *   <li>a hash table with EVERY incident (also the resolved ones) to find it by ID in O(1) on average.</li>
+ *   <li>a binary search tree with the ACTIVE incidents (PENDING or IN_PROGRESS), ordered by priority
+ *       (APO II): full ordered traversal;</li>
+ *   <li>a priority queue (binary heap) with the same active incidents, to read the most urgent one in
+ *       O(1) (CyED RF27);</li>
+ *   <li>a FIFO dispatch queue with the incidents that still have NO vehicle, in arrival order
+ *       (CyED RF23): "which one arrived first?";</li>
+ *   <li>a hash table with EVERY incident (also the resolved ones) to find it by ID in O(1) on average
+ *       (CyED RF26).</li>
  * </ul>
- * updateIncident validates every transition rule by itself (N7).
+ * Every change validates first and only then touches the structures, so they are updated
+ * atomically (all or nothing). updateIncident validates every transition rule by itself (N7).
+ * Public methods are {@code synchronized}: the incidents are a shared resource between the
+ * generator thread and the thread that resolves them (RF20).
  */
-public class IncidentManager {
+public class IncidentManager implements IncidentLookup {
 
     private final CityMap map;
     private final SimulationClock clock;
     private final VehicleLookup vehicleLookup;
     private final BinarySearchTree<Incident> activeTree = new BinarySearchTree<>(new IncidentPriorityOrder());
+    private final PriorityQueue<Incident> attentionQueue = new PriorityQueue<>(new IncidentPriorityOrder());
+    private final Queue<Incident> dispatchQueue = new Queue<>();
     private final HashTable<String, Incident> incidentsById = new HashTable<>();
+    private SimulationEventQueue eventQueue;
     private int nextIdNumber = 1;
 
     /** Manager without a map (locations are not validated against any limits) and without vehicles. */
@@ -37,6 +51,9 @@ public class IncidentManager {
     /** Manager associated with a map: locations must be inside the map and walkable. */
     public IncidentManager(CityMap map) {
         this(map, new SimulationClock(), null);
+    }
+    public Incident updateIncident(String id, IncidentStatus newStatus, String vehicleId, Integer resolutionTime) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 
     public IncidentManager(CityMap map, SimulationClock clock, VehicleLookup vehicleLookup) {
@@ -49,15 +66,27 @@ public class IncidentManager {
         return clock;
     }
 
+    /** Connects the events queue (RF24). If it is null, no events are published. */
+    public synchronized void setEventQueue(SimulationEventQueue eventQueue) {
+        this.eventQueue = eventQueue;
+    }
+
+    private void publish(EventType type, String message) {
+        if (eventQueue != null) {
+            eventQueue.publish(type, message, clock.getSeconds());
+        }
+    }
+
     /**
      * Registers a new incident with a unique ID, state PENDING, no vehicle and no resolution time.
      * generationTime is the clock value at that moment. Nothing is inserted if the data is invalid.
-     * <p>Time: best O(1), average O(log n), worst O(n) (tree insertion; the hash insertion is O(1) amortized).
-     * Space: O(1) extra.</p>
+     * The incident is inserted in the tree, the heap, the dispatch queue and the hash table.
+     * <p>Time: best O(1), average O(log n), worst O(n): tree insertion O(h), heap insertion O(log n),
+     * enqueue O(1) and hash insertion O(1) amortized. Space: O(1) extra.</p>
      *
      * @throws InvalidIncidentException if a field is null/blank or the location is outside the map or on an obstacle
      */
-    public Incident registerIncident(IncidentType type, Position location, Severity severity, String description)
+    public synchronized Incident registerIncident(IncidentType type, Position location, Severity severity, String description)
             throws InvalidIncidentException {
         if (type == null) {
             throw new InvalidIncidentException("El tipo de incidente no puede ser nulo.");
@@ -83,7 +112,10 @@ public class IncidentManager {
         Incident incident = new Incident(id, type, location, severity, description.trim(),
                 clock.getSeconds(), LocalDateTime.now());
         activeTree.insert(incident);
+        attentionQueue.insert(incident);
+        dispatchQueue.enqueue(incident);
         incidentsById.put(id, incident);
+        publish(EventType.INCIDENT_CREATED, incident.toString());
         return incident;
     }
 
@@ -93,7 +125,7 @@ public class IncidentManager {
      *
      * @throws IncidentNotFoundException if the ID is null, empty or does not exist
      */
-    public Incident findIncidentById(String id) throws IncidentNotFoundException {
+    public synchronized Incident findIncidentById(String id) throws IncidentNotFoundException {
         if (id == null || id.isEmpty()) {
             throw new IncidentNotFoundException(id);
         }
@@ -120,7 +152,7 @@ public class IncidentManager {
      * @throws InvalidStatusTransitionException if the transition is not allowed
      * @throws InvalidIncidentException        if the resolution time is missing, inconsistent or misplaced
      */
-    public Incident updateIncident(String id, IncidentStatus newStatus, String vehicleId, Integer resolutionTime)
+    public synchronized Incident updateIncident(String id, IncidentStatus newStatus, String vehicleId, Integer resolutionTime)
             throws IncidentNotFoundException, VehicleNotFoundException, InvalidStatusTransitionException,
             InvalidIncidentException {
         Incident incident = findIncidentById(id);
@@ -159,15 +191,151 @@ public class IncidentManager {
             }
         }
 
+        boolean getsFirstVehicle = incident.getAssignedVehicleId() == null && vehicleAfterUpdate != null;
         incident.setAssignedVehicleId(vehicleAfterUpdate);
+        if (getsFirstVehicle) {
+            dispatchQueue.remove(incident); // it no longer waits for a vehicle (RF23)
+        }
         if (changesStatus) {
             incident.setStatus(newStatus);
             if (newStatus == IncidentStatus.RESOLVED) {
                 incident.setResolutionTime(resolutionTime);
+                // Atomic removal from the active structures; the hash table keeps it (history).
                 activeTree.remove(incident);
+                removeFromAttentionQueue(incident);
+                dispatchQueue.remove(incident);
+                publish(EventType.INCIDENT_RESOLVED, id + " resuelto en " + resolutionTime + " s");
             }
         }
         return incident;
+    }
+
+    /**
+     * Removes an incident from the heap. If it is the most urgent one (the usual case when the operator
+     * attends incidents in order) it uses extractMax in O(log n); otherwise remove in O(n).
+     */
+    private void removeFromAttentionQueue(Incident incident) {
+        if (!attentionQueue.isEmpty() && attentionQueue.peekMax() == incident) {
+            attentionQueue.extractMax();
+        } else {
+            attentionQueue.remove(incident);
+        }
+    }
+
+    /**
+     * Undoes the vehicle link of an incident whose assignment could not be completed.
+     * The incident goes back to the end of the dispatch queue. Package-private: only the DispatchManager uses it.
+     */
+    synchronized void rollbackAssignment(Incident incident) {
+        incident.setAssignedVehicleId(null);
+        dispatchQueue.remove(incident); // avoid a duplicate if it was still there
+        dispatchQueue.enqueue(incident);
+    }
+
+    // ================================================================ priority (RF-5, RF27)
+
+    /**
+     * Returns the active incident with the highest priority without modifying any structure.
+     * <p>Time: O(1) in every case: the maximum is always at the root of the heap. Space: O(1).</p>
+     *
+     * @throws EmptyStructureException if there are no active incidents
+     */
+    public synchronized Incident getHighestPriorityIncident() throws EmptyStructureException {
+        if (attentionQueue.isEmpty()) {
+            throw new EmptyStructureException("No hay incidentes activos.");
+        }
+        return attentionQueue.peekMax();
+    }
+
+    /**
+     * Selects the next incident to attend: the one with the highest priority. It does not change its
+     * state nor extract it from the structures (RF-5).
+     * <p>Time: O(1). Space: O(1).</p>
+     *
+     * @throws EmptyStructureException if there are no active incidents
+     */
+    public synchronized Incident selectNextIncident() throws EmptyStructureException {
+        return getHighestPriorityIncident();
+    }
+
+    /**
+     * Returns the active incidents from the highest to the lowest priority (reverse in-order of the BST).
+     * <p>Time: O(n) in every case. Space: O(n).</p>
+     *
+     * @throws EmptyStructureException if there are no active incidents
+     */
+    public synchronized LinkedList<Incident> getIncidentsByPriority() throws EmptyStructureException {
+        if (activeTree.isEmpty()) {
+            throw new EmptyStructureException("No hay incidentes activos.");
+        }
+        return activeTree.toListDescending();
+    }
+
+    // ================================================================ dispatch queue (RF23)
+
+    /**
+     * Returns the incident that arrived first among the ones still without a vehicle.
+     * <p>Time: O(1). Space: O(1).</p>
+     *
+     * @return the front of the dispatch queue, or null if every incident has a vehicle
+     */
+    public synchronized Incident getNextInDispatchQueue() {
+        return dispatchQueue.isEmpty() ? null : dispatchQueue.front();
+    }
+
+    /** @return how many incidents are waiting for a vehicle. Time O(1). */
+    public synchronized int getDispatchQueueSize() {
+        return dispatchQueue.size();
+    }
+
+    // ================================================================ indicators (RF13)
+
+    /** @return number of active incidents. Time O(1). */
+    public synchronized int getActiveIncidentCount() {
+        return activeTree.size();
+    }
+
+    /** @return number of active incidents of one type. Time O(n). */
+    public synchronized int getActiveIncidentCount(IncidentType type) {
+        int count = 0;
+        for (Incident incident : activeTree.toListDescending()) {
+            if (incident.getType() == type) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // ================================================================ consistency (CyED RT-10)
+
+    /**
+     * Checks that the structures are consistent with each other: every incident of the BST is in the
+     * hash table (same object) and is active; the hash table has exactly as many active incidents as
+     * the BST; and the heap holds the same number of incidents as the BST.
+     * <p>Time: O(n + m). Space: O(n).</p>
+     */
+    public synchronized boolean isConsistent() {
+        for (Incident incident : activeTree.toListDescending()) {
+            if (incidentsById.get(incident.getId()) != incident || incident.getStatus() == IncidentStatus.RESOLVED) {
+                return false;
+            }
+        }
+        int activeInHash = 0;
+        for (Incident incident : incidentsById.values()) {
+            if (incident.getStatus() != IncidentStatus.RESOLVED) {
+                activeInHash++;
+            }
+        }
+        return activeInHash == activeTree.size() && attentionQueue.size() == activeTree.size();
+    }
+
+    @Override
+    public synchronized IncidentStatus statusOf(String incidentId) {
+        if (incidentId == null || incidentId.isEmpty()) {
+            return null;
+        }
+        Incident incident = incidentsById.get(incidentId);
+        return incident == null ? null : incident.getStatus();
     }
 
     /**
@@ -175,7 +343,7 @@ public class IncidentManager {
      * Never returns null.
      * <p>Time: O(n) in every case. Space: O(n).</p>
      */
-    public LinkedList<Incident> getActiveIncidents() {
+    public synchronized LinkedList<Incident> getActiveIncidents() {
         return activeTree.toListDescending();
     }
 

@@ -1,12 +1,14 @@
 package model;
+import java.io.Serializable;
 
+import java.io.Serializable;
 import java.util.Objects;
 
 /**
  * Immutable coordinate on the map. x is the column and y is the row.
  */
-public final class Position {
-
+public final class Position implements Serializable {
+    private static final long serialVersionUID = 1L;
     private final int x;
     private final int y;
 

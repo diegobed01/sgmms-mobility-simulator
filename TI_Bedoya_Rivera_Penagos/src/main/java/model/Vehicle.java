@@ -1,4 +1,5 @@
 package model;
+import java.io.Serializable;
 
 import java.io.Serializable;
 
@@ -13,7 +14,6 @@ import model.structures.LinkedList;
 public class Vehicle implements Serializable {
 
     private static final long serialVersionUID = 1L;
-
     private final String id;
     private final VehicleType type;
     private Position position;

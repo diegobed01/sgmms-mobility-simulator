@@ -1,31 +1,15 @@
 package model;
 
+import exceptions.EmptyStructureException;
 import exceptions.InvalidMovementException;
 import exceptions.InvalidPositionException;
+import model.structures.Stack;
 
-/** The municipal operator who moves over the traffic map. */
+/**
+ * The municipal operator who moves over the traffic map.
+ * Every valid movement is pushed in a {@link Stack} (RF21) so it can be undone (U key / "Undo" button).
+ */
 public class Operator {
-
-    private final CityMap map;
-    private Position position;
-
-    /**
-     * @throws InvalidPositionException if the map is null or the starting cell is not walkable
-     */
-    public Operator(CityMap map, Position start) throws InvalidPositionException {
-        if (map == null) {
-            throw new InvalidPositionException("El mapa del operador no puede ser nulo.");
-        }
-        if (!map.isWalkable(start)) {
-            throw new InvalidPositionException("La posición inicial " + start + " no es transitable.");
-        }
-        this.map = map;
-        this.position = start;
-    }
-
-    public Position getPosition() {
-        return position;
-    }
 
     /**
      * Moves the operator one cell. If the destination is outside the map or is an obstacle
@@ -46,7 +30,37 @@ public class Operator {
         if (!map.isWalkable(target)) {
             throw new InvalidMovementException("No puedes atravesar la zona restringida en " + target + ".");
         }
+        movementHistory.push(new Movement(position, target, direction));
         position = target;
         return position;
+    }
+    public Operator(CityMap map, Position position, OperatorHistory history) {
+        this.map = map;
+        this.position = position;
+        this.history = history;
+    }
+
+
+    private final CityMap map;
+    private Position position;
+    private final Stack<Movement> movementHistory = new Stack<>();
+
+    /**
+     * @throws InvalidPositionException if the map is null or the starting cell is not walkable
+     */
+    public Operator(CityMap map, Position start) throws InvalidPositionException {
+        if (map == null) {
+            throw new InvalidPositionException("El mapa del operador no puede ser nulo.");
+        }
+        if (!map.isWalkable(start)) {
+            throw new InvalidPositionException("La posición inicial " + start + " no es transitable.");
+        }
+        this.map = map;
+        this.position = start;
+    }
+
+    public Position getPosition() {
+        return position;
+    }
     }
 }

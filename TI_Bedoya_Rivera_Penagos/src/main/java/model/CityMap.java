@@ -79,7 +79,6 @@ public class CityMap {
         }
         return getCellType(position.getX(), position.getY());
     }
-
     /**
      * A cell is walkable if it is inside the map and is not an obstacle (N5).
      * It never throws: a coordinate outside the map simply is not walkable.
@@ -91,5 +90,10 @@ public class CityMap {
 
     public boolean isWalkable(Position position) {
         return position != null && isWalkable(position.getX(), position.getY());
+    }
+
+    /** Multiplies the weight of the road a-b by the given factor (RF-12 tests). Not implemented yet. */
+    public void applyCongestion(Position a, Position b, double factor) {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 }

@@ -4,22 +4,27 @@ import java.io.Serializable;
 import java.util.Comparator;
 
 /**
- * Higher severity first; if tied, the oldest incident first.
- * Never returns 0 for different incidents so the BST can store both.
+ * Priority criterion of the incidents (RF-5), as defined in the unit test design:
+ * <b>a negative result means the first incident has MORE priority</b>.
+ * <ol>
+ *   <li>Higher severity first (HIGH &gt; MEDIUM &gt; LOW).</li>
+ *   <li>Same severity: smaller generationTime first (the oldest one).</li>
+ *   <li>Same severity and generationTime: returns 0.</li>
+ * </ol>
+ * generatedAt (LocalDateTime) never takes part in the comparison (N2).
+ * The structures (BST and heap) use {@link IncidentPriorityOrder}, which inverts this result
+ * and breaks the remaining ties by ID.
+ * <p>Time O(1), space O(1).</p>
  */
 public class IncidentComparator implements Comparator<Incident>, Serializable {
     private static final long serialVersionUID = 1L;
 
     @Override
     public int compare(Incident a, Incident b) {
-        int bySeverity = Integer.compare(a.getSeverity().getRank(), b.getSeverity().getRank());
+        int bySeverity = Integer.compare(b.getSeverity().getRank(), a.getSeverity().getRank());
         if (bySeverity != 0) {
             return bySeverity;
         }
-        int byTime = b.getGeneratedAt().compareTo(a.getGeneratedAt());
-        if (byTime != 0) {
-            return byTime;
-        }
-        return a.getId().compareTo(b.getId());
+        return Integer.compare(a.getGenerationTime(), b.getGenerationTime());
     }
 }
