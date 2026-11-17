@@ -5,6 +5,6 @@ package model;
  */
 public enum IncidentType {
     ACCIDENT,
-    THEFT,
+    ROBBERY,
     FIRE
 }
