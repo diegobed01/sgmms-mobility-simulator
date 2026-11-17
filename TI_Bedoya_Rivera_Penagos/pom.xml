@@ -35,7 +35,7 @@
         <javadoc.plugin.version>3.11.1</javadoc.plugin.version>
 
         <!-- Entry point (change it if your Main class lives elsewhere) -->
-        <main.class>co.edu.icesi.sgmms.Main</main.class>
+        <main.class>app.Launcher</main.class>
     </properties>
 
     <dependencies>
