@@ -9,4 +9,3 @@ public enum EventType {
     VEHICLE_STATUS_CHANGED,
     INCIDENT_RESOLVED
 }
-}
