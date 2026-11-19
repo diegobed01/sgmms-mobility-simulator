@@ -112,7 +112,7 @@ public class IncidentManager implements IncidentLookup {
         attentionQueue.insert(incident);
         dispatchQueue.enqueue(incident);
         incidentsById.put(id, incident);
-        publish(EventType.INCIDENT_CREATED, incident.toString());
+        publish(EventType.INCIDENT_GENERATED, incident.toString());
         return incident;
     }
 
