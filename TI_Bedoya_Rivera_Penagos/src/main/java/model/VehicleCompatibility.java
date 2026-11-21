@@ -19,15 +19,15 @@ public final class VehicleCompatibility {
             return -1;
         }
         switch (incidentType) {
-            case THEFT:
-                return vehicleType == VehicleType.PATROL_CAR ? 0 : -1;
+            case ROBBERY:
+                return vehicleType == VehicleType.PATROL ? 0 : -1;
             case FIRE:
                 return vehicleType == VehicleType.FIRE_TRUCK ? 0 : -1;
             case ACCIDENT:
                 if (vehicleType == VehicleType.AMBULANCE) {
                     return 0;
                 }
-                return vehicleType == VehicleType.PATROL_CAR ? 1 : -1;
+                return vehicleType == VehicleType.PATROL ? 1 : -1;
             default:
                 return -1;
         }

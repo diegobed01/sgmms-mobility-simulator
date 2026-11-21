@@ -105,7 +105,7 @@ public class IncidentGenerator {
                 CellType cellType = cellTypeAt(x, y);
                 Position position = new Position(x, y);
                 if (random.nextDouble() < probabilityOf(robberyProbabilities, cellType)) {
-                    generated.addLast(createIncident(IncidentType.THEFT, position, randomSeverity(),
+                    generated.addLast(createIncident(IncidentType.ROBBERY, position, randomSeverity(),
                             "Robo generado automáticamente en " + position + " (ciclo " + cycle + ")"));
                 }
                 if (random.nextDouble() < probabilityOf(fireProbabilities, cellType)) {
