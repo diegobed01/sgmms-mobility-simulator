@@ -23,7 +23,7 @@ class EventManagerConcurrencyTest {
     @BeforeEach
     void setUp() {
         LinkedList<Incident> incidents = new LinkedList<>();
-        incidents.addLast(new Incident("INC-1", IncidentType.ROBBERY, new Position(1, 1), Severity.HIGH, "Robbery"));
+        incidents.addLast(new Incident("INC-1", IncidentType.ROBBERY, new Position(1, 1), Severity.HIGH, "Robbery", 0, java.time.LocalDateTime.now()));
         manager = new EventManager(incidents, new LinkedList<Vehicle>());
     }
 

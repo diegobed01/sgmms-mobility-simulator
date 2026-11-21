@@ -1,19 +1,91 @@
 package controller;
 
+import exceptions.SGMMSException;
 import javafx.fxml.FXML;
 import javafx.scene.control.Label;
+import model.EventManager;
+import model.Incident;
+import model.SimulationController;
+import model.SimulationOrder;
+import model.Vehicle;
+import model.structures.LinkedList;
 
 /**
- * Controlador de la pantalla inicial. Por ahora solo muestra un mensaje; aquí se conectarán
- * el modelo (ScenarioManager, SimulationController) y las tres pantallas.
+ * Controlador de la pantalla inicial. Conecta el modelo (SimulationController y EventManager) con la
+ * vista a través de {@link SimulationRunner}: los hilos de la simulación no tocan la pantalla, le
+ * entregan los cambios a {@link FxUiExecutor} ({@code Platform.runLater}) y esta clase los pinta.
+ * <p>
+ * Los botones de esta pantalla son provisionales (sirven para probar la simulación con hilos); las
+ * pantallas definitivas se montan sobre este mismo patrón.
+ * </p>
  */
 public class MainController {
+
+    private static final int CYCLE_INTERVAL_MS = 1000;
+    private static final int MAX_EVENTS_PER_CYCLE = 10;
 
     @FXML
     private Label statusLabel;
 
     @FXML
+    private Label simulationLabel;
+
+    private SimulationRunner runner;
+
+    @FXML
     private void initialize() {
         statusLabel.setText("Sistema listo");
+        try {
+            // Listas vacías mientras no exista el escenario real (se reemplazan al integrar los paquetes).
+            EventManager events = new EventManager(new LinkedList<Incident>(), new LinkedList<Vehicle>());
+            SimulationController simulation = new SimulationController(CYCLE_INTERVAL_MS);
+            runner = new SimulationRunner(simulation, events, new FxUiExecutor(), new SimulationRunner.Listener() {
+                @Override
+                public void onUpdate(SimulationSnapshot snapshot) {
+                    simulationLabel.setText(snapshot.toStatusText());
+                }
+
+                @Override
+                public void onError(String message) {
+                    statusLabel.setText(message);
+                }
+            }, MAX_EVENTS_PER_CYCLE);
+            simulationLabel.setText(runner.getSnapshot().toStatusText());
+        } catch (SGMMSException e) {
+            statusLabel.setText("No se pudo preparar la simulación: " + e.getMessage());
+        }
+    }
+
+    @FXML
+    private void onStart() {
+        send(SimulationOrder.START);
+    }
+
+    @FXML
+    private void onPause() {
+        send(SimulationOrder.PAUSE);
+    }
+
+    @FXML
+    private void onResume() {
+        send(SimulationOrder.RESUME);
+    }
+
+    @FXML
+    private void onStop() {
+        send(SimulationOrder.STOP);
+    }
+
+    /** Applies an order; if the model rejects it, the message is shown and the application keeps running. */
+    private void send(SimulationOrder order) {
+        if (runner == null) {
+            return;
+        }
+        try {
+            runner.send(order);
+            statusLabel.setText("Sistema listo");
+        } catch (SGMMSException e) {
+            statusLabel.setText(e.getMessage());
+        }
     }
 }

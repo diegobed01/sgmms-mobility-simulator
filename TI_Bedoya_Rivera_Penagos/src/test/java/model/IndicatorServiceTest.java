@@ -38,7 +38,7 @@ class IndicatorServiceTest {
     // ---------- Helpers ----------
 
     private Incident newIncident(String id, IncidentType type, IncidentStatus status) {
-        Incident incident = new Incident(id, type, new Position(1, 1), Severity.HIGH, "Test incident " + id);
+        Incident incident = new Incident(id, type, new Position(1, 1), Severity.HIGH, "Test incident " + id, 0, java.time.LocalDateTime.now());
         incident.setStatus(status);
         return incident;
     }

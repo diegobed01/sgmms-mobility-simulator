@@ -33,7 +33,7 @@ class EventManagerTest {
     @BeforeEach
     void setUp() {
         LinkedList<Incident> incidents = new LinkedList<>();
-        incidents.addLast(new Incident("INC-1", IncidentType.ROBBERY, new Position(1, 1), Severity.HIGH, "Robbery"));
+        incidents.addLast(new Incident("INC-1", IncidentType.ROBBERY, new Position(1, 1), Severity.HIGH, "Robbery", 0, java.time.LocalDateTime.now()));
 
         LinkedList<Vehicle> vehicles = new LinkedList<>();
         vehicles.addLast(new Vehicle("VEH-1", VehicleType.PATROL, new Position(0, 0)));

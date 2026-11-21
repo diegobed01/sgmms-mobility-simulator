@@ -24,6 +24,7 @@ public class Incident implements Serializable {
     private IncidentStatus status = IncidentStatus.PENDING;
     private String assignedVehicleId;
     private Integer resolutionTime; // null = not defined yet
+    private boolean scored;
 
     public Incident(String id, IncidentType type, Position location, Severity severity,
                     String description, int generationTime, LocalDateTime generatedAt) {
@@ -75,6 +76,15 @@ public class Incident implements Serializable {
     /** @return the absolute resolution instant in seconds, or null if the incident is not resolved. */
     public Integer getResolutionTime() {
         return resolutionTime;
+    }
+
+    /** @return true if the operator already received points for this incident (RF-14). */
+    public boolean isScored() {
+        return scored;
+    }
+
+    void markScored() {
+        this.scored = true;
     }
 
     void setStatus(IncidentStatus status) {

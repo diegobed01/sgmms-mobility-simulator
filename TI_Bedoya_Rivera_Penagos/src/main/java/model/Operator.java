@@ -13,6 +13,7 @@ public class Operator {
 
     private final CityMap map;
     private Position position;
+    private int score;
     private final Stack<Movement> movementHistory = new Stack<>();
 
     /**
@@ -27,6 +28,16 @@ public class Operator {
         }
         this.map = map;
         this.position = start;
+    }
+
+    /** @return the accumulated score of the operator (RF-14). */
+    public int getScore() {
+        return score;
+    }
+
+    /** Adds points to the score. Only the {@link ScoreCalculator} calls it. */
+    void addScore(int points) {
+        score += points;
     }
 
     public Position getPosition() {

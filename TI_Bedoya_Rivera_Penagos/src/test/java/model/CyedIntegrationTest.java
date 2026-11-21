@@ -56,7 +56,7 @@ class CyedIntegrationTest {
 
         assertSame(incident, incidents.getNextInDispatchQueue());
         assertEquals(1, operator.getMovementCount());
-        assertEquals(EventType.INCIDENT_CREATED, events.poll().getType());
+        assertEquals(EventType.INCIDENT_GENERATED, events.poll().getType());
     }
 
     /** The queue answers "which arrived first?" and the heap "which is the most urgent?". */
@@ -185,7 +185,7 @@ class CyedIntegrationTest {
     void eventsAreConsumedInArrivalOrder() {
         Incident incident = register(IncidentType.ACCIDENT, Severity.HIGH);
         dispatch.assignVehicle("AMB-02", incident.getId(), true);
-        assertEquals(EventType.INCIDENT_CREATED, events.poll().getType());
+        assertEquals(EventType.INCIDENT_GENERATED, events.poll().getType());
         assertEquals(EventType.VEHICLE_ASSIGNED, events.poll().getType());
         assertNull(events.poll());
     }
