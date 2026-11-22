@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.*;
  *  - new CityMap(int[][] grid)                          : every road has base distance 1.0 (0 = road, 1 = obstacle).
  *  - CityMap.applyCongestion(Position a, Position b, double factor) : multiplies the weight of road a-b by factor.
  *  - new EmergencyCorridorService(CityMap map)
- *  - getEmergencyCorridors() returns the project's own LinkedList<Road>; Road has getOrigin() and getDestination() (Position).
+ *  - getEmergencyCorridors() returns the project's own LinkedList<Road>; Road has getFrom() and getTo() (Position).
  *  - getCorridorCost() returns double.
  *  - InvalidMapException is unchecked (extends RuntimeException).
  */
@@ -139,8 +139,8 @@ class EmergencyCorridorServiceTest {
     private boolean connectsAllVertices(LinkedList<Road> roads, int vertexCount) {
         LinkedList<Position> positions = new LinkedList<>();
         for (Road r : roads) {
-            if (!positions.contains(r.getOrigin())) positions.addLast(r.getOrigin());
-            if (!positions.contains(r.getDestination())) positions.addLast(r.getDestination());
+            if (!positions.contains(r.getFrom())) positions.addLast(r.getFrom());
+            if (!positions.contains(r.getTo())) positions.addLast(r.getTo());
         }
         if (positions.size() != vertexCount) {
             return false;
@@ -153,8 +153,8 @@ class EmergencyCorridorServiceTest {
             Position current = pending.removeFirst();
             for (Road r : roads) {
                 Position next = null;
-                if (r.getOrigin().equals(current)) next = r.getDestination();
-                else if (r.getDestination().equals(current)) next = r.getOrigin();
+                if (r.getFrom().equals(current)) next = r.getTo();
+                else if (r.getTo().equals(current)) next = r.getFrom();
                 if (next != null && !visited.contains(next)) {
                     visited.addLast(next);
                     pending.addLast(next);
