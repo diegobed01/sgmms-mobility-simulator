@@ -2,7 +2,12 @@ package controller;
 
 import exceptions.SGMMSException;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.stage.Stage;
+
+import java.io.IOException;
 import model.EventManager;
 import model.Incident;
 import model.SimulationController;
@@ -74,6 +79,26 @@ public class MainController {
     @FXML
     private void onStop() {
         send(SimulationOrder.STOP);
+    }
+
+    /**
+     * Opens the "Árbol binario" screen in its own window. If the FXML cannot be loaded the error is
+     * shown in the status label and the main screen keeps working.
+     */
+    @FXML
+    private void onOpenIncidentTree() {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/incident-tree-view.fxml"));
+            Scene scene = new Scene(loader.load());
+            IncidentTreeController treeController = loader.getController();
+            Stage stage = new Stage();
+            stage.setTitle("SGMMS - Árbol de incidentes");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> treeController.stop());
+            stage.show();
+        } catch (IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir el árbol de incidentes: " + e.getMessage());
+        }
     }
 
     /** Applies an order; if the model rejects it, the message is shown and the application keeps running. */
