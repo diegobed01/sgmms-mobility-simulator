@@ -1,17 +1,30 @@
 package view;
 
-import exceptions.InvalidPositionException;
+import javafx.geometry.VPos;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.TextAlignment;
 import model.CellType;
 import model.CityMap;
+import model.Incident;
+import model.IncidentType;
 import model.Position;
+import model.Road;
+import model.Severity;
+import model.Vehicle;
+import model.VehicleStatus;
+import model.VehicleType;
+import model.structures.LinkedList;
 
 /**
- * Draws the traffic map on a canvas (RF-2). It only READS the model: it never changes the map nor the
- * operator, and it does not know the controller (MVC). The controller calls {@link #draw} after every change.
+ * Draws the traffic map on a canvas (RF-2, RF-12). It only READS the model through a {@link MapSnapshot}: it never
+ * changes the map, the vehicles or the incidents, and it does not know the controller (MVC). The controller calls
+ * {@link #draw} after every change.
  * <p>
- * Each call repaints everything, in layers: background, cells by type, grid lines and the operator.
+ * Each call repaints everything, in layers (from back to front): background, cells by type, grid lines, emergency
+ * corridors, planned routes, incidents, vehicles and the operator.
  * </p>
  */
 public class MapRenderer {
@@ -20,6 +33,9 @@ public class MapRenderer {
     private static final Color GRID_LINE = Color.web("#ffffff");
     private static final Color OPERATOR_FILL = Color.web("#1a73e8");
     private static final Color OPERATOR_BORDER = Color.WHITE;
+    private static final Color CORRIDOR = Color.web("#00c853", 0.85);
+    private static final Color ROUTE = Color.web("#1a237e", 0.8);
+    private static final Color MARK_TEXT = Color.WHITE;
 
     /**
      * Colour of each kind of cell. Time: O(1). Space: O(1).
@@ -47,25 +63,162 @@ public class MapRenderer {
     }
 
     /**
-     * Repaints the whole canvas.
-     * <p>Time: O(w * h) for a map of w columns and h rows. Space: O(1).</p>
+     * Fill colour of a vehicle: one colour per type, grey when it is out of service. Time: O(1). Space: O(1).
+     *
+     * @throws IllegalArgumentException if the type or the status is null
+     */
+    public static Color vehicleColor(VehicleType type, VehicleStatus status) {
+        if (type == null || status == null) {
+            throw new IllegalArgumentException("El tipo y el estado del vehículo no pueden ser nulos.");
+        }
+        if (status == VehicleStatus.OUT_OF_SERVICE) {
+            return Color.web("#9aa0a6");
+        }
+        switch (type) {
+            case PATROL:
+                return Color.web("#6a1b9a");
+            case AMBULANCE:
+                return Color.web("#00897b");
+            case FIRE_TRUCK:
+                return Color.web("#c62828");
+            default:
+                return Color.GRAY;
+        }
+    }
+
+    /**
+     * Border colour of a vehicle, which shows its state: white if available, amber if en route, green if attending
+     * and dark grey if out of service. Time: O(1). Space: O(1).
+     *
+     * @throws IllegalArgumentException if the status is null
+     */
+    public static Color vehicleBorderColor(VehicleStatus status) {
+        if (status == null) {
+            throw new IllegalArgumentException("El estado del vehículo no puede ser nulo.");
+        }
+        switch (status) {
+            case EN_ROUTE:
+                return Color.web("#ffb300");
+            case ATTENDING:
+                return Color.web("#43a047");
+            case OUT_OF_SERVICE:
+                return Color.web("#5f6368");
+            case AVAILABLE:
+            default:
+                return Color.WHITE;
+        }
+    }
+
+    /** Letter written on a vehicle: P (patrulla), A (ambulancia), B (bomberos). Time: O(1). Space: O(1). */
+    public static String vehicleLetter(VehicleType type) {
+        if (type == null) {
+            throw new IllegalArgumentException("El tipo de vehículo no puede ser nulo.");
+        }
+        switch (type) {
+            case PATROL:
+                return "P";
+            case AMBULANCE:
+                return "A";
+            case FIRE_TRUCK:
+                return "B";
+            default:
+                return "?";
+        }
+    }
+
+    /**
+     * Fill colour of an incident: one colour per type. Time: O(1). Space: O(1).
+     *
+     * @throws IllegalArgumentException if the type is null
+     */
+    public static Color incidentColor(IncidentType type) {
+        if (type == null) {
+            throw new IllegalArgumentException("El tipo de incidente no puede ser nulo.");
+        }
+        switch (type) {
+            case ACCIDENT:
+                return Color.web("#e65100");
+            case ROBBERY:
+                return Color.web("#ad1457");
+            case FIRE:
+                return Color.web("#b71c1c");
+            default:
+                return Color.GRAY;
+        }
+    }
+
+    /** Letter written on an incident: A (accidente), R (robo), F (incendio). Time: O(1). Space: O(1). */
+    public static String incidentLetter(IncidentType type) {
+        if (type == null) {
+            throw new IllegalArgumentException("El tipo de incidente no puede ser nulo.");
+        }
+        switch (type) {
+            case ACCIDENT:
+                return "A";
+            case ROBBERY:
+                return "R";
+            case FIRE:
+                return "F";
+            default:
+                return "?";
+        }
+    }
+
+    /**
+     * Size of the incident mark as a fraction of the cell: the more serious, the bigger. Time: O(1). Space: O(1).
+     *
+     * @throws IllegalArgumentException if the severity is null
+     */
+    public static double incidentScale(Severity severity) {
+        if (severity == null) {
+            throw new IllegalArgumentException("La gravedad no puede ser nula.");
+        }
+        switch (severity) {
+            case LOW:
+                return 0.55;
+            case MEDIUM:
+                return 0.70;
+            case HIGH:
+                return 0.90;
+            default:
+                return 0.55;
+        }
+    }
+
+    /**
+     * Repaints the whole canvas with the map and the operator only (RF-2).
+     * <p>Time: O(w * h). Space: O(1).</p>
+     */
+    public void draw(GraphicsContext gc, double width, double height, CityMap map, Position operator) {
+        draw(gc, width, height, MapSnapshot.of(map, operator));
+    }
+
+    /**
+     * Repaints the whole canvas with every layer.
+     * <p>Time: O(w * h + r + v + i) for a map of w columns and h rows, r corridor roads, v vehicles (plus the
+     * length of their planned routes) and i incidents. Space: O(1).</p>
      *
      * @param gc       graphics context of the canvas
      * @param width    width of the canvas in pixels
      * @param height   height of the canvas in pixels
-     * @param map      map to draw (a null map leaves only the background)
-     * @param operator position of the operator, or null if it is not shown
+     * @param snapshot what to draw (a snapshot without map leaves only the background)
      */
-    public void draw(GraphicsContext gc, double width, double height, CityMap map, Position operator) {
+    public void draw(GraphicsContext gc, double width, double height, MapSnapshot snapshot) {
         gc.setFill(BACKGROUND);
         gc.fillRect(0, 0, width, height);
-        if (map == null) {
+        if (snapshot == null || snapshot.getMap() == null) {
             return;
         }
+        CityMap map = snapshot.getMap();
         MapGeometry geometry = new MapGeometry(map.getWidth(), map.getHeight(), width, height);
         double size = geometry.getCellSize();
         drawCells(gc, map, geometry);
         drawGrid(gc, map, geometry);
+        drawCorridors(gc, map, geometry, snapshot.getCorridors());
+        drawPlannedRoutes(gc, map, geometry, snapshot.getVehicles());
+        drawIncidents(gc, map, geometry, snapshot.getIncidents());
+        drawVehicles(gc, map, geometry, snapshot.getVehicles());
+        Position operator = snapshot.getOperator();
         if (operator != null && map.isInside(operator)) {
             drawOperator(gc, geometry, size, operator);
         }
@@ -74,11 +227,7 @@ public class MapRenderer {
     private void drawCells(GraphicsContext gc, CityMap map, MapGeometry geometry) {
         for (int y = 0; y < map.getHeight(); y++) {
             for (int x = 0; x < map.getWidth(); x++) {
-                try {
-                    gc.setFill(colorOf(map.getCellType(x, y)));
-                } catch (InvalidPositionException e) {
-                    gc.setFill(BACKGROUND); // cannot happen: x and y are inside the map
-                }
+                gc.setFill(colorOf(map.getCellType(x, y)));
                 gc.fillRect(geometry.cellX(x), geometry.cellY(y), geometry.getCellSize(), geometry.getCellSize());
             }
         }
@@ -99,6 +248,79 @@ public class MapRenderer {
         }
     }
 
+    /** Emergency corridors (RF-12): a thick green line between the centres of the two ends of each road. */
+    private void drawCorridors(GraphicsContext gc, CityMap map, MapGeometry geometry, LinkedList<Road> corridors) {
+        gc.setStroke(CORRIDOR);
+        gc.setLineWidth(Math.max(2, geometry.getCellSize() * 0.18));
+        for (Road road : corridors) {
+            if (road != null && map.isInside(road.getFrom()) && map.isInside(road.getTo())) {
+                gc.strokeLine(centerX(geometry, road.getFrom()), centerY(geometry, road.getFrom()),
+                        centerX(geometry, road.getTo()), centerY(geometry, road.getTo()));
+            }
+        }
+    }
+
+    /** Planned route of the vehicles that are en route: a dashed line through the centres of its cells. */
+    private void drawPlannedRoutes(GraphicsContext gc, CityMap map, MapGeometry geometry, LinkedList<Vehicle> vehicles) {
+        gc.setStroke(ROUTE);
+        gc.setLineWidth(Math.max(1.5, geometry.getCellSize() * 0.07));
+        double dash = Math.max(3, geometry.getCellSize() * 0.2);
+        gc.setLineDashes(dash, dash);
+        for (Vehicle vehicle : vehicles) {
+            LinkedList<Position> route = vehicle.getPlannedRoute();
+            if (vehicle.getStatus() != VehicleStatus.EN_ROUTE || route == null || route.size() < 2) {
+                continue;
+            }
+            Position previous = null;
+            for (Position step : route) {
+                if (previous != null && map.isInside(previous) && map.isInside(step)) {
+                    gc.strokeLine(centerX(geometry, previous), centerY(geometry, previous),
+                            centerX(geometry, step), centerY(geometry, step));
+                }
+                previous = step;
+            }
+        }
+        gc.setLineDashes((double[]) null);
+    }
+
+    /** Active incidents: a diamond with the letter of its type; the more serious, the bigger. */
+    private void drawIncidents(GraphicsContext gc, CityMap map, MapGeometry geometry, LinkedList<Incident> incidents) {
+        for (Incident incident : incidents) {
+            Position at = incident.getLocation();
+            if (at == null || !map.isInside(at)) {
+                continue;
+            }
+            double half = geometry.getCellSize() * incidentScale(incident.getSeverity()) / 2;
+            double cx = centerX(geometry, at);
+            double cy = centerY(geometry, at);
+            gc.setFill(incidentColor(incident.getType()));
+            gc.fillPolygon(new double[]{cx, cx + half, cx, cx - half}, new double[]{cy - half, cy, cy + half, cy}, 4);
+            gc.setStroke(Color.WHITE);
+            gc.setLineWidth(1.5);
+            gc.strokePolygon(new double[]{cx, cx + half, cx, cx - half}, new double[]{cy - half, cy, cy + half, cy}, 4);
+            drawLetter(gc, incidentLetter(incident.getType()), cx, cy, geometry.getCellSize() * 0.32);
+        }
+    }
+
+    /** Vehicles: a rounded square with the letter of its type and a border that shows its state. */
+    private void drawVehicles(GraphicsContext gc, CityMap map, MapGeometry geometry, LinkedList<Vehicle> vehicles) {
+        double side = geometry.getCellSize() * 0.55;
+        for (Vehicle vehicle : vehicles) {
+            Position at = vehicle.getPosition();
+            if (at == null || !map.isInside(at)) {
+                continue;
+            }
+            double cx = centerX(geometry, at);
+            double cy = centerY(geometry, at);
+            gc.setFill(vehicleColor(vehicle.getType(), vehicle.getStatus()));
+            gc.fillRoundRect(cx - side / 2, cy - side / 2, side, side, side * 0.3, side * 0.3);
+            gc.setStroke(vehicleBorderColor(vehicle.getStatus()));
+            gc.setLineWidth(Math.max(2, geometry.getCellSize() * 0.07));
+            gc.strokeRoundRect(cx - side / 2, cy - side / 2, side, side, side * 0.3, side * 0.3);
+            drawLetter(gc, vehicleLetter(vehicle.getType()), cx, cy, geometry.getCellSize() * 0.32);
+        }
+    }
+
     private void drawOperator(GraphicsContext gc, MapGeometry geometry, double size, Position operator) {
         double margin = size * 0.15;
         double x = geometry.cellX(operator.getX()) + margin;
@@ -109,5 +331,21 @@ public class MapRenderer {
         gc.setStroke(OPERATOR_BORDER);
         gc.setLineWidth(2);
         gc.strokeOval(x, y, diameter, diameter);
+    }
+
+    private void drawLetter(GraphicsContext gc, String letter, double cx, double cy, double fontSize) {
+        gc.setFill(MARK_TEXT);
+        gc.setFont(Font.font("System", FontWeight.BOLD, Math.max(8, fontSize)));
+        gc.setTextAlign(TextAlignment.CENTER);
+        gc.setTextBaseline(VPos.CENTER);
+        gc.fillText(letter, cx, cy);
+    }
+
+    private static double centerX(MapGeometry geometry, Position position) {
+        return geometry.cellX(position.getX()) + geometry.getCellSize() / 2;
+    }
+
+    private static double centerY(MapGeometry geometry, Position position) {
+        return geometry.cellY(position.getY()) + geometry.getCellSize() / 2;
     }
 }
