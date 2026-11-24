@@ -88,4 +88,26 @@ public class MainController {
             statusLabel.setText(e.getMessage());
         }
     }
+
+    /**
+     * Opens the "Estadísticas" screen in its own window. When the window closes, its timer and its
+     * background thread are stopped. If the FXML cannot be loaded the error is shown in the status label
+     * and the main screen keeps working.
+     */
+    @FXML
+    private void onOpenStatistics() {
+        try {
+            javafx.fxml.FXMLLoader loader =
+                    new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/statistics-view.fxml"));
+            javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
+            StatisticsController statistics = loader.getController();
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setTitle("SGMMS - Estadísticas");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> statistics.stop());
+            stage.show();
+        } catch (java.io.IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir la pantalla de estadísticas: " + e.getMessage());
+        }
+    }
 }
