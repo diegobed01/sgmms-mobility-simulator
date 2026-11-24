@@ -56,6 +56,27 @@ public class MainController {
         }
     }
 
+    /**
+     * Opens the "Vehículos" screen in its own window. When the window closes, its refresh timer stops.
+     * If the FXML cannot be loaded the error is shown in the status label and the main screen keeps working.
+     */
+    @FXML
+    private void onOpenVehicles() {
+        try {
+            javafx.fxml.FXMLLoader loader =
+                    new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/vehicle-view.fxml"));
+            javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
+            VehicleController vehicleScreen = loader.getController();
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setTitle("SGMMS - Vehículos");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> vehicleScreen.stop());
+            stage.show();
+        } catch (java.io.IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir la pantalla de vehículos: " + e.getMessage());
+        }
+    }
+
     @FXML
     private void onStart() {
         send(SimulationOrder.START);

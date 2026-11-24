@@ -23,6 +23,7 @@
         <HBox spacing="8">
             <Button text="Iniciar" onAction="#onStart"/>
             <Button text="Pausar" onAction="#onPause"/>
+            <Button text="Vehículos" onAction="#onOpenVehicles"/>
             <Button text="Reanudar" onAction="#onResume"/>
             <Button text="Detener" onAction="#onStop"/>
         </HBox>
