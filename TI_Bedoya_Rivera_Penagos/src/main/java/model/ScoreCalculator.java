@@ -3,9 +3,18 @@ package model;
 import exceptions.InvalidScoreException;
 
 /**
- * Calculates the operator score (RF-14).
- * Base points: HIGH 100, MEDIUM 70, LOW 40. Bonus of 20 points if the attention duration
- * (resolutionTime - generationTime, N1) is at most 60 s (HIGH), 120 s (MEDIUM) or 180 s (LOW).
+ * Calculates the operator score (RF-14, extended by CyED RF35).
+ * <p>Base points: HIGH 100, MEDIUM 70, LOW 40. Bonus of 20 points if the attention time is at most
+ * 60 s (HIGH), 120 s (MEDIUM) or 180 s (LOW).</p>
+ * <p>Graph-based strategy (RF35), when the dispatch has a {@link DispatchRecord}:</p>
+ * <ul>
+ *   <li>attention time = max(real duration, estimated attention time), where the estimate is the wait
+ *       until dispatch plus the Dijkstra cost of the route (RF32): a far vehicle loses the time bonus;</li>
+ *   <li>+{@link #ROUTING_BONUS} if the vehicle sent had the minimum route cost;</li>
+ *   <li>-{@link #RESOURCE_PENALTY} if its cost is above {@link DispatchRecord#WASTE_RATIO} times the
+ *       Floyd-Warshall optimum (resource penalty).</li>
+ * </ul>
+ * points = base + timeBonus + routingBonus - resourcePenalty (never below 0).
  */
 public class ScoreCalculator {
 
@@ -29,6 +38,19 @@ public class ScoreCalculator {
      *                               The operator score is not modified in those cases.
      */
     public ScoreResult calculateScore(Incident resolved, Operator operator) throws InvalidScoreException {
+        return calculateScore(resolved, operator, null);
+    }
+
+    /**
+     * Scores a resolved incident taking the routing decision into account (CyED RF35). With a null
+     * record it is the basic formula of RF-14.
+     * <p>Time: O(1). Space: O(1).</p>
+     *
+     * @throws InvalidScoreException as {@link #calculateScore(Incident, Operator)}, or if the record belongs
+     *                               to another incident. The operator score is not modified in those cases.
+     */
+    public ScoreResult calculateScore(Incident resolved, Operator operator, DispatchRecord dispatch)
+            throws InvalidScoreException {
         if (resolved == null) {
             throw new InvalidScoreException("El incidente a puntuar no puede ser nulo.");
         }
@@ -45,20 +67,25 @@ public class ScoreCalculator {
         if (resolutionTime == null || resolutionTime < resolved.getGenerationTime()) {
             throw new InvalidScoreException("Los tiempos del incidente " + resolved.getId() + " son inconsistentes.");
         }
-        int duration = resolutionTime - resolved.getGenerationTime();
-        boolean bonus = duration <= maxTime(resolved.getSeverity());
-        int points = basePoints(resolved.getSeverity()) + (bonus ? BONUS_POINTS : 0);
+        if (dispatch != null && !resolved.getId().equals(dispatch.getIncidentId())) {
+            throw new InvalidScoreException("El registro de despacho de " + dispatch.getIncidentId()
+                    + " no corresponde al incidente " + resolved.getId() + ".");
+        }
+        double attentionTime = resolutionTime - resolved.getGenerationTime();
+        boolean routingBonus = false;
+        boolean resourcePenalty = false;
+        if (dispatch != null) {
+            attentionTime = Math.max(attentionTime, dispatch.getEstimatedAttentionTime());
+            routingBonus = dispatch.isOptimal();
+            resourcePenalty = dispatch.isWasteful();
+        }
+        boolean bonus = attentionTime <= maxTime(resolved.getSeverity());
+        int points = basePoints(resolved.getSeverity()) + (bonus ? BONUS_POINTS : 0)
+                + (routingBonus ? ROUTING_BONUS : 0) - (resourcePenalty ? RESOURCE_PENALTY : 0);
+        points = Math.max(0, points);
         operator.addScore(points);
         resolved.markScored();
-        return new ScoreResult(points, bonus, operator.getScore());
-    }
-
-    /**
-     * Scores a resolved incident taking the routing decision into account (CyED RF35). Not implemented yet.
-     */
-    public ScoreResult calculateScore(Incident resolved, Operator operator, DispatchRecord dispatch)
-            throws InvalidScoreException {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return new ScoreResult(points, bonus, operator.getScore(), routingBonus, resourcePenalty);
     }
 
     private int basePoints(Severity severity) {

@@ -37,6 +37,7 @@ public class RoadNetworkAnalyzer {
     private final HashTable<Road, Road> blocked = new HashTable<>();
     private BfsResult<Position> coverage; // BFS from the centre; null when the topology changed
     private int topologyVersion;          // grows every time a road is blocked or unblocked
+    private int revision;                 // grows on every change of a weight or of the topology
 
     /**
      * Builds the network from the map: one vertex per walkable cell and one road of base distance 1
@@ -71,10 +72,10 @@ public class RoadNetworkAnalyzer {
                     continue;
                 }
                 if (map.isWalkable(x + 1, y)) {
-                    addRoad(new Road(new Position(x, y), new Position(x + 1, y)));
+                    addGridRoad(new Position(x, y), new Position(x + 1, y));
                 }
                 if (map.isWalkable(x, y + 1)) {
-                    addRoad(new Road(new Position(x, y), new Position(x, y + 1)));
+                    addGridRoad(new Position(x, y), new Position(x, y + 1));
                 }
             }
         }
@@ -134,6 +135,19 @@ public class RoadNetworkAnalyzer {
     /** @return number of block/unblock changes so far; RF33 uses it to know when to recompute. */
     public int getTopologyVersion() {
         return topologyVersion;
+    }
+
+    /**
+     * Revision of the network: it grows every time a weight changes or a road is blocked/unblocked,
+     * so caches such as the Floyd-Warshall matrix (RF33) know when they are stale. Time O(1).
+     */
+    public int getRevision() {
+        return revision;
+    }
+
+    /** @return true if the cell is a vertex of the network (walkable cell). Time O(1) average. */
+    public boolean containsZone(Position position) {
+        return position != null && graph.containsVertex(position);
     }
 
     /** @return every road of the network, blocked ones included. Time O(E + capacity). */
@@ -453,6 +467,13 @@ public class RoadNetworkAnalyzer {
 
     // ---------------------------------------------------------------- helpers
 
+    /** Grid road of base distance 1 with the congestion stored on the map (CityMap.applyCongestion). */
+    private void addGridRoad(Position a, Position b) {
+        Road road = new Road(a, b);
+        road.setCongestionFactor(map.getCongestionFactor(a, b));
+        addRoad(road);
+    }
+
     private void addRoad(Road road) {
         roads.put(road, road);
         sync(road);
@@ -460,6 +481,7 @@ public class RoadNetworkAnalyzer {
 
     /** Copies the current weight of a road to both representations (skipped while it is blocked). */
     private void sync(Road road) {
+        revision++;
         if (blocked.containsKey(road)) {
             return;
         }
@@ -470,6 +492,7 @@ public class RoadNetworkAnalyzer {
     private void topologyChanged() {
         coverage = null;
         topologyVersion++;
+        revision++;
     }
 
     private BfsResult<Position> coverage() {
