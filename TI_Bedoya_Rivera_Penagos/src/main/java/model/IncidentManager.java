@@ -362,4 +362,14 @@ public class IncidentManager implements IncidentLookup {
         return activeTree.toListDescending();
     }
 
+    /**
+     * Returns every incident registered so far, active AND resolved, for the statistics screen.
+     * The hash table keeps the resolved incidents as history, so they are read from it.
+     * It runs inside the lock, so the copy is consistent even while the simulation threads work.
+     * <p>Time: O(n + m) for n incidents and m buckets. Space: O(n).</p>
+     */
+    public synchronized LinkedList<Incident> getAllIncidents() {
+        return incidentsById.values();
+    }
+
 }
