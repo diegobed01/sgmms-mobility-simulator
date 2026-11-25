@@ -26,6 +26,7 @@
             <Button text="Pausar" onAction="#onPause"/>
             <Button text="Vehículos" onAction="#onOpenVehicles"/>
             <Button text="Reanudar" onAction="#onResume"/>
+            <Button text="Incidentes" onAction="#onOpenIncidents"/>
             <Button text="Detener" onAction="#onStop"/>
             <Button text="Árbol de incidentes" onAction="#onOpenIncidentTree"/>
         </HBox>
