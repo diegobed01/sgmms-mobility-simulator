@@ -5,21 +5,27 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import model.CellType;
 import model.CityMap;
+import model.Direction;
 import model.Position;
+import model.Vehicle;
+import model.structures.LinkedList;
+import view.sprites.Sprite;
+import view.sprites.SpriteFactory;
+import view.sprites.SpriteSheet;
 
 /**
  * Draws the traffic map on a canvas (RF-2). It only READS the model: it never changes the map nor the
  * operator, and it does not know the controller (MVC). The controller calls {@link #draw} after every change.
  * <p>
- * Each call repaints everything, in layers: background, cells by type, grid lines and the operator.
+ * Each call repaints everything, in layers: background, cells, grid lines, vehicles and the operator.
+ * Every element is a {@link Sprite} made by the {@link SpriteFactory}; the renderer draws them all the
+ * same way (polymorphism). The colours of {@link #colorOf} are used if an image cannot be loaded.
  * </p>
  */
 public class MapRenderer {
 
     private static final Color BACKGROUND = Color.web("#f1f3f4");
-    private static final Color GRID_LINE = Color.web("#ffffff");
-    private static final Color OPERATOR_FILL = Color.web("#1a73e8");
-    private static final Color OPERATOR_BORDER = Color.WHITE;
+    private static final Color GRID_LINE = Color.web("#ffffff", 0.35);
 
     /**
      * Colour of each kind of cell. Time: O(1). Space: O(1).
@@ -47,7 +53,7 @@ public class MapRenderer {
     }
 
     /**
-     * Repaints the whole canvas.
+     * Repaints the whole canvas with the operator looking down and no vehicles.
      * <p>Time: O(w * h) for a map of w columns and h rows. Space: O(1).</p>
      *
      * @param gc       graphics context of the canvas
@@ -57,29 +63,48 @@ public class MapRenderer {
      * @param operator position of the operator, or null if it is not shown
      */
     public void draw(GraphicsContext gc, double width, double height, CityMap map, Position operator) {
+        draw(gc, width, height, map, operator, null, null);
+    }
+
+    /**
+     * Repaints the whole canvas with sprites.
+     * <p>Time: O(w * h + v) for v vehicles. Space: O(1) besides the cached images.</p>
+     *
+     * @param facing   direction the operator looks to (null = down)
+     * @param vehicles vehicles to draw, or null for none; vehicles outside the map are skipped
+     */
+    public void draw(GraphicsContext gc, double width, double height, CityMap map, Position operator,
+                     Direction facing, LinkedList<Vehicle> vehicles) {
         gc.setFill(BACKGROUND);
         gc.fillRect(0, 0, width, height);
         if (map == null) {
             return;
         }
         MapGeometry geometry = new MapGeometry(map.getWidth(), map.getHeight(), width, height);
-        double size = geometry.getCellSize();
-        drawCells(gc, map, geometry);
+        SpriteSheet sheet = SpriteSheet.getInstance();
+        gc.setImageSmoothing(false); // pixel art: keep the edges sharp when the cell is bigger than 32 px
+        drawCells(gc, map, geometry, sheet);
         drawGrid(gc, map, geometry);
+        if (vehicles != null) {
+            for (Vehicle vehicle : vehicles) {
+                if (vehicle != null && map.isInside(vehicle.getPosition())) {
+                    SpriteFactory.forVehicle(vehicle).draw(gc, geometry, sheet);
+                }
+            }
+        }
         if (operator != null && map.isInside(operator)) {
-            drawOperator(gc, geometry, size, operator);
+            SpriteFactory.forOperator(operator, facing).draw(gc, geometry, sheet);
         }
     }
 
-    private void drawCells(GraphicsContext gc, CityMap map, MapGeometry geometry) {
+    private void drawCells(GraphicsContext gc, CityMap map, MapGeometry geometry, SpriteSheet sheet) {
         for (int y = 0; y < map.getHeight(); y++) {
             for (int x = 0; x < map.getWidth(); x++) {
                 try {
-                    gc.setFill(colorOf(map.getCellType(x, y)));
+                    SpriteFactory.forCell(map, x, y).draw(gc, geometry, sheet);
                 } catch (InvalidPositionException e) {
-                    gc.setFill(BACKGROUND); // cannot happen: x and y are inside the map
+                    // cannot happen: x and y are inside the map
                 }
-                gc.fillRect(geometry.cellX(x), geometry.cellY(y), geometry.getCellSize(), geometry.getCellSize());
             }
         }
     }
@@ -97,17 +122,5 @@ public class MapRenderer {
         for (int y = 0; y <= map.getHeight(); y++) {
             gc.strokeLine(left, geometry.cellY(y), right, geometry.cellY(y));
         }
-    }
-
-    private void drawOperator(GraphicsContext gc, MapGeometry geometry, double size, Position operator) {
-        double margin = size * 0.15;
-        double x = geometry.cellX(operator.getX()) + margin;
-        double y = geometry.cellY(operator.getY()) + margin;
-        double diameter = size - 2 * margin;
-        gc.setFill(OPERATOR_FILL);
-        gc.fillOval(x, y, diameter, diameter);
-        gc.setStroke(OPERATOR_BORDER);
-        gc.setLineWidth(2);
-        gc.strokeOval(x, y, diameter, diameter);
     }
 }
