@@ -1,6 +1,7 @@
 package model;
 
 import exceptions.InvalidIncidentException;
+import model.structures.HashTable;
 import model.structures.LinkedList;
 
 /**
@@ -21,6 +22,8 @@ public class AccidentDetector {
 
     private final CityMap map;
     private final int zoneLimit;
+    private RoadNetworkAnalyzer network; // optional (RF31): adds the risk points as critical cells
+    private HashTable<Position, Boolean> riskPoints = new HashTable<>();
 
     /**
      * @param zoneLimit maximum number of vehicles allowed in a zone (must be greater than 0)
@@ -38,11 +41,16 @@ public class AccidentDetector {
     }
 
     /**
-     * RF31: detector that also treats the risk points of the road network (cells on a cycle) as
-     * critical crossings. Pending: for now it behaves like the two-argument constructor.
+     * Detector that also uses the road network (RF31): besides MAIN_ROAD cells, the risk points found
+     * with DFS (cells on a cycle where two or more moving routes converge) are critical crossings for
+     * the RISKY_ROUTE_CROSSING criterion.
+     *
+     * @param network road network of the same map; null behaves like the two-argument constructor
+     * @throws InvalidIncidentException if the map is null or the limit is not positive
      */
     public AccidentDetector(CityMap map, int zoneLimit, RoadNetworkAnalyzer network) throws InvalidIncidentException {
         this(map, zoneLimit);
+        this.network = network;
     }
 
     /**
@@ -66,6 +74,12 @@ public class AccidentDetector {
         LinkedList<AccidentReport> reports = new LinkedList<>();
         LinkedList<Position> reported = new LinkedList<>();
 
+        riskPoints = new HashTable<>();
+        if (network != null) {
+            for (Position p : network.findRiskPoints(vehicles)) {
+                riskPoints.put(p, Boolean.TRUE);
+            }
+        }
         detectSamePosition(all, reports, reported);
         detectCongestion(all, reports, reported);
         detectRiskyCrossings(all, reports, reported);
@@ -123,7 +137,7 @@ public class AccidentDetector {
                 continue;
             }
             for (Position cell : route) {
-                if (reported.contains(cell) || !isMainRoad(cell)) {
+                if (reported.contains(cell) || !isCritical(cell)) {
                     continue;
                 }
                 int arrival = arrivalTime(all[i], cell);
@@ -133,12 +147,17 @@ public class AccidentDetector {
                 for (int j = i + 1; j < all.length; j++) {
                     if (arrivalTime(all[j], cell) == arrival) {
                         add(reports, reported, cell, AccidentCriterion.RISKY_ROUTE_CROSSING,
-                                "Dos rutas llegan a la vía principal " + cell + " en el mismo instante (paso " + arrival + ")");
+                                "Dos rutas llegan al punto crítico " + cell + " en el mismo instante (paso " + arrival + ")");
                         break;
                     }
                 }
             }
         }
+    }
+
+    /** A cell is critical if it is a MAIN_ROAD or, when the road network is known, a risk point (RF31). */
+    private boolean isCritical(Position cell) {
+        return isMainRoad(cell) || riskPoints.containsKey(cell);
     }
 
     private boolean isMainRoad(Position cell) {
