@@ -28,7 +28,8 @@ import static org.junit.jupiter.api.Assertions.*;
  *  - new SimulationState() with getters/setters: score, cycle, nextIdCounter,
  *    activeIncidents (LinkedList<Incident>) and vehicles (LinkedList<Vehicle>); and getIndicators().
  *  - SimulationState, Incident, Vehicle and Position implement java.io.Serializable.
- *  - PersistenceException is unchecked (extends RuntimeException).
+ *  - PersistenceException is CHECKED (extends SGMMSException, see SGMMSExceptionTest), so the
+ *    tests that call saveState/loadState directly declare it.
  */
 class PersistenceManagerTest {
 
@@ -82,7 +83,7 @@ class PersistenceManagerTest {
     // ---------- saveState(SimulationState, String path) ----------
 
     @Test
-    void saveState_validState_createsFileAndConfirms() {
+    void saveState_validState_createsFileAndConfirms() throws PersistenceException {
         // Arrange
         String path = pathOf("state.ser");
 
@@ -120,7 +121,7 @@ class PersistenceManagerTest {
     // ---------- loadState(String path) ----------
 
     @Test
-    void loadState_afterSave_preservesWholeState() {
+    void loadState_afterSave_preservesWholeState() throws PersistenceException {
         // Arrange
         String path = pathOf("state.ser");
         manager.saveState(state, path);
@@ -142,7 +143,7 @@ class PersistenceManagerTest {
     }
 
     @Test
-    void loadState_restoredIndicators_areConsistent() {
+    void loadState_restoredIndicators_areConsistent() throws PersistenceException {
         // Arrange
         String path = pathOf("state.ser");
         manager.saveState(state, path);
