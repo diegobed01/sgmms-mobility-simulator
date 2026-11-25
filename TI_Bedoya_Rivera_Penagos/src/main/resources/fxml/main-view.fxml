@@ -25,6 +25,7 @@
             <Button text="Pausar" onAction="#onPause"/>
             <Button text="Reanudar" onAction="#onResume"/>
             <Button text="Detener" onAction="#onStop"/>
+            <Button text="Árbol de incidentes" onAction="#onOpenIncidentTree"/>
         </HBox>
     </bottom>
 </BorderPane>
