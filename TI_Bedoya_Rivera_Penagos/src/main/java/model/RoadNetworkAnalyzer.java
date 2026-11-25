@@ -2,6 +2,7 @@ package model;
 
 import exceptions.InvalidMapException;
 import exceptions.InvalidPositionException;
+import model.structures.IGraph;
 import model.structures.LinkedList;
 import model.structures.PriorityQueue;
 import model.structures.Queue;
@@ -12,6 +13,9 @@ import model.structures.Queue;
  * and finds least-cost routes taking the congestion of each road into account.
  */
 public class RoadNetworkAnalyzer {
+
+    /** Congestion added to a road for each vehicle in its zone (RF29). */
+    public static final double CONGESTION_STEP = 0.5;
 
     private final CityMap map;
     private final Position monitoringCenter;
@@ -283,5 +287,76 @@ public class RoadNetworkAnalyzer {
             }
         }
         return component;
+    }
+
+    // ---------------------------------------------------------------- CyED Entrega 2 (RF29-RF31), pending
+
+    private static UnsupportedOperationException pending() {
+        return new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** RF29: network built from the map plus the routes loaded from JSON. */
+    public RoadNetworkAnalyzer(CityMap map, Position monitoringCenter, LinkedList<Route> routes) {
+        throw pending();
+    }
+
+    /** RF29: the city graph with adjacency lists. */
+    public IGraph<Position> getGraph() {
+        throw pending();
+    }
+
+    /** RF29: the same city graph with an adjacency matrix (Floyd-Warshall). */
+    public IGraph<Position> getMatrixGraph() {
+        throw pending();
+    }
+
+    /** RF29: recalculates the congestion factor of every road from the vehicles in each zone. */
+    public void updateCongestion(LinkedList<Vehicle> vehicles) {
+        throw pending();
+    }
+
+    /** RF30: number of road segments from the Monitoring Center, or -1 if unreachable. */
+    public int getHopsFromCenter(Position position) {
+        throw pending();
+    }
+
+    /** RF30: percentage of zones reachable from the Monitoring Center. */
+    public double getCoveragePercentage() {
+        throw pending();
+    }
+
+    /** RF31: temporarily removes a road. */
+    public void blockRoad(Position a, Position b) {
+        throw pending();
+    }
+
+    /** RF31: restores a blocked road. */
+    public void unblockRoad(Position a, Position b) {
+        throw pending();
+    }
+
+    /** RF31: true if the road is blocked. */
+    public boolean isBlocked(Position a, Position b) {
+        throw pending();
+    }
+
+    /** RF31: connected components of the current network (blocked roads excluded). */
+    public LinkedList<LinkedList<Position>> getComponents() {
+        throw pending();
+    }
+
+    /** RF31: incidents whose component has no available vehicle. */
+    public LinkedList<Incident> findIsolatedIncidents(LinkedList<Incident> incidents, LinkedList<Vehicle> vehicles) {
+        throw pending();
+    }
+
+    /** RF31: true if the road network has at least one cycle. */
+    public boolean hasCycles() {
+        throw pending();
+    }
+
+    /** RF31: cells on a cycle where the planned routes of two or more moving vehicles converge. */
+    public LinkedList<Position> findRiskPoints(LinkedList<Vehicle> vehicles) {
+        throw pending();
     }
 }

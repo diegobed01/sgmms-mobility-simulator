@@ -38,6 +38,14 @@ public class AccidentDetector {
     }
 
     /**
+     * RF31: detector that also treats the risk points of the road network (cells on a cycle) as
+     * critical crossings. Pending: for now it behaves like the two-argument constructor.
+     */
+    public AccidentDetector(CityMap map, int zoneLimit, RoadNetworkAnalyzer network) throws InvalidIncidentException {
+        this(map, zoneLimit);
+    }
+
+    /**
      * Detects the accidents of the current cycle.
      * <p>Time: best O(n), average O(n^2 + Z*n + r^2), worst O(n^2 * L) with n vehicles, Z zones, r routes
      * and L the route length. Space: O(n) (array copy plus the reports).</p>
