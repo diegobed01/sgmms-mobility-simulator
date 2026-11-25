@@ -8,8 +8,13 @@ import javafx.scene.control.Label;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.Pane;
 import model.CityMap;
+import model.Direction;
+import model.Movement;
 import model.Operator;
 import model.Position;
+import model.Vehicle;
+import model.VehicleType;
+import model.structures.LinkedList;
 import view.MapRenderer;
 
 /**
@@ -47,6 +52,8 @@ public class MapController {
     private CityMap map;
     private Operator operator;
     private OperatorKeyHandler keyHandler;
+    private Direction facing = Direction.DOWN;
+    private LinkedList<Vehicle> vehicles = new LinkedList<>();
 
     @FXML
     private void initialize() {
@@ -54,6 +61,7 @@ public class MapController {
             map = new CityMap(DEFAULT_GRID);
             operator = new Operator(map, new Position(0, 0));
             keyHandler = new OperatorKeyHandler(operator);
+            vehicles = demoFleet();
         } catch (InvalidMapException | InvalidPositionException e) {
             messageLabel.setText("No se pudo preparar el mapa: " + e.getMessage());
         }
@@ -79,15 +87,41 @@ public class MapController {
             return;
         }
         event.consume();
+        Movement last = operator.getLastMovement();
+        if (outcome == OperatorKeyHandler.Outcome.MOVED && last != null) {
+            facing = last.getDirection(); // the sprite looks to where it moved
+        }
         messageLabel.setText(outcome == OperatorKeyHandler.Outcome.REJECTED
                 ? keyHandler.getMessage()
                 : "Posición del operador: " + operator.getPosition());
         refresh();
     }
 
+    /**
+     * Vehicles shown on the map. Other screens (or the JSON load) can replace the example fleet.
+     *
+     * @param vehicles vehicles to draw; null leaves the map without vehicles
+     */
+    public void setVehicles(LinkedList<Vehicle> vehicles) {
+        this.vehicles = vehicles == null ? new LinkedList<>() : vehicles;
+        refresh();
+    }
+
+    /** Example fleet, one vehicle of each type, until the vehicles of vehicles.json are connected. */
+    private static LinkedList<Vehicle> demoFleet() {
+        LinkedList<Vehicle> fleet = new LinkedList<>();
+        fleet.addLast(new Vehicle("PAT-01", VehicleType.PATROL, new Position(5, 3)));
+        fleet.addLast(new Vehicle("AMB-01", VehicleType.AMBULANCE, new Position(4, 6)));
+        fleet.addLast(new Vehicle("BOM-01", VehicleType.FIRE_TRUCK, new Position(9, 0)));
+        return fleet;
+    }
+
     /** Repaints the map. Called after every change of the model or of the size of the canvas. */
     private void refresh() {
+        if (mapCanvas == null) {
+            return;
+        }
         renderer.draw(mapCanvas.getGraphicsContext2D(), mapCanvas.getWidth(), mapCanvas.getHeight(),
-                map, operator == null ? null : operator.getPosition());
+                map, operator == null ? null : operator.getPosition(), facing, vehicles);
     }
 }
