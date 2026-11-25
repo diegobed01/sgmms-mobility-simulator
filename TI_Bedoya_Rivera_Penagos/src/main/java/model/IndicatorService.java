@@ -68,4 +68,18 @@ public class IndicatorService {
         }
         indicators = new Indicators(total, accidents, robberies, fires, available, score);
     }
+
+    /**
+     * Recalculates the indicators including the graph ones (CyED RF30 and RF33a). Not implemented yet.
+     */
+    public synchronized void refresh(LinkedList<Incident> incidents, LinkedList<Vehicle> vehicles, int score,
+                                     RoadNetworkAnalyzer network, ResponseTimeMatrix matrix)
+            throws InvalidIndicatorDataException {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** @return estimated response time from the Monitoring Center to a zone (CyED RF33a). Not implemented yet. */
+    public synchronized double getZoneResponseTime(Position zone) throws InvalidIndicatorDataException {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 }

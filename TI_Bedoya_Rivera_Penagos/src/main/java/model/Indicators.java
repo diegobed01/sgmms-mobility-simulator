@@ -28,4 +28,19 @@ public class Indicators {
     public int getFires() { return fires; }
     public int getAvailableVehicles() { return availableVehicles; }
     public int getScore() { return score; }
+
+    /** @return percentage of zones reachable from the Monitoring Center (CyED RF30). Not implemented yet. */
+    public double getCoveragePercentage() {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** @return average response time to the reachable active incidents (CyED RF33a). Not implemented yet. */
+    public double getAverageResponseTime() {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** @return active incidents that cannot be reached from the Monitoring Center. Not implemented yet. */
+    public int getUnreachableIncidents() {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 }

@@ -33,4 +33,14 @@ public class SimulationConfig implements Serializable {
     public LinkedList<Vehicle> getVehicles() {
         return vehicles;
     }
+
+    /** @return the city graph built and validated at load time (CyED RF29/RF30). Not implemented yet. */
+    public RoadNetworkAnalyzer getNetwork() {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** @return the cell of the Monitoring Center. Not implemented yet. */
+    public Position getMonitoringCenter() {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 }
