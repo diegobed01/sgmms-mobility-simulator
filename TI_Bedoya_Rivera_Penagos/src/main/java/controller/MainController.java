@@ -61,6 +61,27 @@ public class MainController {
         send(SimulationOrder.START);
     }
 
+    /**
+     * Opens the "Escenarios" screen (Monitoring Center, Traffic Map and Incident Panel with the indicators
+     * always visible). When the window closes, its timer and its generator thread stop.
+     */
+    @FXML
+    private void onOpenScenarios() {
+        try {
+            javafx.fxml.FXMLLoader loader =
+                    new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/scenario-view.fxml"));
+            javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
+            ScenarioController scenarioScreen = loader.getController();
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setTitle("SGMMS - Escenarios");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> scenarioScreen.stop());
+            stage.show();
+        } catch (java.io.IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir la pantalla de escenarios: " + e.getMessage());
+        }
+    }
+
     @FXML
     private void onPause() {
         send(SimulationOrder.PAUSE);
