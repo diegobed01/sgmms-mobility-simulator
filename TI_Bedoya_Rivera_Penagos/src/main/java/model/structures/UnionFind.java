@@ -56,7 +56,8 @@ public class UnionFind implements Serializable {
 
     /**
      * Joins the sets that contain a and b, hanging the lower-rank root under the higher-rank one.
-     * <p>Time: two finds, amortized O(α(n)); the link itself is O(1). Space O(1).</p>
+     * <p>Time: best O(1) (both are roots); average amortized O(α(n)) thanks to union by rank and path
+     * compression; worst O(log n) for a single call (rank bounds the height). Space O(1).</p>
      *
      * @return true if they were in different sets (and were joined); false if already together
      * @throws IndexOutOfBoundsException if a or b is not in 0..n-1

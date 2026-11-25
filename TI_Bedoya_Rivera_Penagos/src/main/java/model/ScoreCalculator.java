@@ -31,7 +31,7 @@ public class ScoreCalculator {
 
     /**
      * Scores a resolved incident and adds the points to the operator. An incident can be scored only once.
-     * <p>Time: O(1). Space: O(1).</p>
+     * <p>Time: best, average and worst O(1): a fixed number of comparisons and additions. Space: O(1).</p>
      *
      * @throws InvalidScoreException if the incident or operator is null, the incident is not RESOLVED,
      *                               its times are missing or inconsistent, or it was already scored.
@@ -44,7 +44,8 @@ public class ScoreCalculator {
     /**
      * Scores a resolved incident taking the routing decision into account (CyED RF35). With a null
      * record it is the basic formula of RF-14.
-     * <p>Time: O(1). Space: O(1).</p>
+     * <p>Time: best, average and worst O(1): the record already holds the Dijkstra cost and the
+     * Floyd-Warshall optimum, so no graph algorithm runs here. Space: O(1).</p>
      *
      * @throws InvalidScoreException as {@link #calculateScore(Incident, Operator)}, or if the record belongs
      *                               to another incident. The operator score is not modified in those cases.

@@ -1,96 +1,225 @@
 package model;
 
+import exceptions.EmptyStructureException;
+import exceptions.IncidentNotFoundException;
+import exceptions.InvalidAssignmentException;
+import exceptions.InvalidConfigurationException;
+import exceptions.InvalidMapException;
+import exceptions.InvalidStatusTransitionException;
 import model.structures.LinkedList;
 
 /**
- * Whole SGMMS model working together (system facade). Not implemented yet.
+ * The whole SGMMS model working together (system facade). It builds every component from one
+ * {@link SimulationConfig} and connects them, so the view (or a system test) drives the simulation
+ * through a single object:
+ * <ul>
+ *   <li>city graph validated with BFS at load time (CyED RF29, RF30);</li>
+ *   <li>incidents in the hash table, BST, heap and dispatch queue (RF23, RF26, RF27);</li>
+ *   <li>vehicles by ID (RF25); suggestion with the Floyd-Warshall matrix (RF28, RF33) and dispatch route
+ *       with Dijkstra (RF32);</li>
+ *   <li>one {@link #tick()} per simulation second: EN_ROUTE vehicles advance one segment of their
+ *       planned route, the attention starts when they arrive and the congestion is recalculated (RF29);</li>
+ *   <li>resolution scored with the routing rule (RF-14, RF35); blocked roads and isolated incidents with
+ *       DFS (RF31); Prim/Kruskal corridors (RF34); indicators (RF-13, RF30, RF33a); events (RF24);
+ *       the operator with its stack of movements (RF21).</li>
+ * </ul>
+ * <p>Methods are synchronized: the simulation thread calls tick while the view calls the rest.</p>
  */
 public class SimulationSystem {
 
-    public SimulationSystem(SimulationConfig config) {
+    private final CityMap map;
+    private final RoadNetworkAnalyzer network;
+    private final SimulationClock clock = new SimulationClock();
+    private final VehicleManager vehicles;
+    private final IncidentManager incidents;
+    private final DispatchManager dispatch;
+    private final SimulationEventQueue events = new SimulationEventQueue();
+    private final ScoreCalculator scoreCalculator = new ScoreCalculator();
+    private final IndicatorService indicators = new IndicatorService();
+    private final EmergencyCorridorService corridors;
+    private final Operator operator;
+    private final VehicleMover mover;
+    private ScoreResult lastScore;
+
+    /**
+     * Builds and connects every component.
+     * <p>Time: O(v) to register the v vehicles (O(1) average each) plus building the components.
+     * Space: O(V² + v).</p>
+     *
+     * @throws InvalidConfigurationException if the configuration is null or has no city graph
+     *                                       (it must come from {@link ConfigLoader#loadAll})
+     */
+    public SimulationSystem(SimulationConfig config) throws InvalidConfigurationException {
+        if (config == null || config.getNetwork() == null) {
+            throw new InvalidConfigurationException(
+                    "La simulación necesita una configuración cargada con su red vial (ConfigLoader.loadAll).");
+        }
+        this.map = config.getMap();
+        this.network = config.getNetwork();
+        this.vehicles = new VehicleManager(map);
+        for (Vehicle v : config.getVehicles()) {
+            vehicles.registerVehicle(v.getId(), v.getType(), v.getPosition());
+        }
+        this.operator = new Operator(map, network.getMonitoringCenter());
+        this.incidents = new IncidentManager(map, clock, vehicles);
+        this.dispatch = new DispatchManager(incidents, vehicles);
+        dispatch.setEventQueue(events);
+        dispatch.setRoadNetwork(network);
+        dispatch.setResolutionListener(resolved -> lastScore = scoreCalculator.calculateScore(
+                resolved, operator, dispatch.getDispatchRecord(resolved.getId())));
+        this.corridors = new EmergencyCorridorService(network);
+        this.mover = new VehicleMover(new RouteManager(map));
     }
 
-    public static SimulationSystem fromFiles(String mapPath, String routesPath, String vehiclesPath) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /**
+     * Loads the three JSON files (RF-15) and builds the system.
+     *
+     * @throws InvalidConfigurationException if a file is invalid
+     * @throws InvalidMapException           if some zone is not reachable from the Monitoring Center (RF30)
+     */
+    public static SimulationSystem fromFiles(String mapPath, String routesPath, String vehiclesPath)
+            throws InvalidConfigurationException, InvalidMapException {
+        return new SimulationSystem(new ConfigLoader().loadAll(mapPath, routesPath, vehiclesPath));
     }
 
-    public Incident reportIncident(IncidentType type, Position location, Severity severity, String description) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    // ------------------------------------------------------------ incidents and dispatch
+
+    /** Registers a new incident at the current second (RF-3). Time O(log n) average. */
+    public synchronized Incident reportIncident(IncidentType type, Position location, Severity severity,
+                                                String description) {
+        return incidents.registerIncident(type, location, severity, description);
     }
 
-    public Incident dispatchNext() {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /**
+     * Attends the most urgent incident with the closest compatible vehicle by graph distance and plans
+     * its Dijkstra route.
+     * <p>Time: O(v log v) for the suggestion + O((V + E) log V) for the route; + O(V³) once after a
+     * change of the network. Space: O(v + V).</p>
+     *
+     * @throws EmptyStructureException    if there are no active incidents
+     * @throws InvalidAssignmentException if no vehicle can reach and attend the most urgent incident
+     */
+    public synchronized Incident dispatchNext() throws EmptyStructureException, InvalidAssignmentException {
+        return dispatch.attendNext();
     }
 
-    public boolean assign(String vehicleId, String incidentId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /** Manual dispatch chosen by the operator (it may be a worse vehicle than the suggested one). */
+    public synchronized boolean assign(String vehicleId, String incidentId) {
+        return dispatch.assignVehicle(vehicleId, incidentId, true);
     }
 
-    public void tick() {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /**
+     * One simulation second: the clock advances, every EN_ROUTE vehicle moves one segment of its
+     * planned route and, when it reaches the incident, the attention starts; then the congestion of the
+     * roads is recalculated from the new positions (RF29).
+     * <p>Time: O(v·L + E) with L the length of the routes. Best case O(v + E) when no vehicle is
+     * moving. Space: O(Z) for the congestion counters.</p>
+     */
+    public synchronized void tick() {
+        clock.advance(1);
+        for (Vehicle vehicle : vehicles.getAllVehicles()) {
+            if (vehicle.getStatus() != VehicleStatus.EN_ROUTE || vehicle.getPlannedRoute() == null) {
+                continue;
+            }
+            Position position = mover.advance(vehicle, vehicle.getPlannedRoute());
+            Incident target = incidents.findIncidentById(vehicle.getAssignedIncidentId());
+            if (position.equals(target.getLocation()) && target.getStatus() == IncidentStatus.PENDING) {
+                dispatch.startAttention(target.getId());
+            }
+        }
+        network.updateCongestion(vehicles.getAllVehicles());
     }
 
-    public ScoreResult resolve(String incidentId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /**
+     * Resolves an incident being attended; the score is calculated with the routing rule (RF35).
+     *
+     * @return the score obtained
+     * @throws IncidentNotFoundException        if the incident does not exist
+     * @throws InvalidStatusTransitionException if it is not IN_PROGRESS
+     */
+    public synchronized ScoreResult resolve(String incidentId)
+            throws IncidentNotFoundException, InvalidStatusTransitionException {
+        dispatch.resolveIncident(incidentId);
+        return lastScore;
     }
 
-    public ScoreResult getLastScore() {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /** @return the score of the last resolved incident, or null. */
+    public synchronized ScoreResult getLastScore() {
+        return lastScore;
     }
 
-    public void blockRoad(Position a, Position b) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    // ------------------------------------------------------------ network
+
+    /** Blocks a road in both representations of the graph (RF31). */
+    public synchronized void blockRoad(Position a, Position b) throws InvalidMapException {
+        network.blockRoad(a, b);
     }
 
-    public void unblockRoad(Position a, Position b) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /** Unblocks a road (RF31). */
+    public synchronized void unblockRoad(Position a, Position b) throws InvalidMapException {
+        network.unblockRoad(a, b);
     }
 
-    public LinkedList<Incident> getIsolatedIncidents() {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /**
+     * Active incidents left in a component without AVAILABLE vehicles (RF31, DFS).
+     * <p>Time: O(V + E + i + v). Space: O(V).</p>
+     */
+    public synchronized LinkedList<Incident> getIsolatedIncidents() {
+        return network.findIsolatedIncidents(incidents.getActiveIncidents(), vehicles.getAllVehicles());
     }
 
-    public Indicators refreshIndicators() {
-        throw new UnsupportedOperationException("Not implemented yet");
+    // ------------------------------------------------------------ indicators
+
+    /**
+     * Recalculates every indicator of the Monitoring Center (RF-13, RF30, RF33a).
+     * <p>Time: O(i + v) while the network does not change. Space: O(1).</p>
+     */
+    public synchronized Indicators refreshIndicators() {
+        indicators.refresh(incidents.getActiveIncidents(), vehicles.getAllVehicles(), operator.getScore(),
+                network, dispatch.getResponseMatrix());
+        return indicators.getIndicators();
     }
 
-    public Indicators getIndicators() {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /** @return the last calculated indicators. Time O(1). */
+    public synchronized Indicators getIndicators() {
+        return indicators.getIndicators();
     }
+
+    // ------------------------------------------------------------ components
 
     public CityMap getMap() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return map;
     }
 
     public RoadNetworkAnalyzer getNetwork() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return network;
     }
 
     public VehicleManager getVehicleManager() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return vehicles;
     }
 
     public IncidentManager getIncidentManager() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return incidents;
     }
 
     public DispatchManager getDispatchManager() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return dispatch;
     }
 
     public EmergencyCorridorService getCorridorService() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return corridors;
     }
 
     public Operator getOperator() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return operator;
     }
 
     public SimulationClock getClock() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return clock;
     }
 
     public SimulationEventQueue getEvents() {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return events;
     }
 }

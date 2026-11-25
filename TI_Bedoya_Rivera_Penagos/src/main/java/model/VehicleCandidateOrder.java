@@ -16,7 +16,8 @@ import java.util.Comparator;
  * <p>With a {@link ResponseTimeMatrix} (CyED RF33) the candidate is refined by the precomputed graph
  * distance: smaller Floyd-Warshall distance first, then natural type, then smaller ID. The graph
  * distance follows the real roads (obstacles and congestion), unlike Manhattan.</p>
- * <p>Time O(1), space O(1).</p>
+ * <p>compare: best O(1) (different rank, or different graph distance), average O(1), worst O(1) plus the
+ * O(V³) recomputation of the matrix when the network changed just before. Space O(1).</p>
  */
 public class VehicleCandidateOrder implements Comparator<Vehicle>, Serializable {
 

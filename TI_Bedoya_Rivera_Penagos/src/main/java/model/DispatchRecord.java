@@ -94,17 +94,17 @@ public class DispatchRecord implements Serializable {
         return routeCost / VEHICLE_SPEED;
     }
 
-    /** @return seconds waited until the dispatch plus the travel time. Time O(1). */
+    /** @return seconds waited until the dispatch plus the travel time. Time: best, average and worst O(1). Space O(1). */
     public double getEstimatedAttentionTime() {
         return (assignedAt - generationTime) + getEstimatedTravelTime();
     }
 
-    /** @return true if the dispatched vehicle had the minimum cost. Time O(1). */
+    /** @return true if the dispatched vehicle had the minimum cost. Time: best, average and worst O(1). Space O(1). */
     public boolean isOptimal() {
         return routeCost <= optimalCost + EPSILON;
     }
 
-    /** @return true if the cost is significantly above the optimum (more than WASTE_RATIO times). Time O(1). */
+    /** @return true if the cost is significantly above the optimum (more than WASTE_RATIO times). Time: best, average and worst O(1). */
     public boolean isWasteful() {
         return routeCost > optimalCost * WASTE_RATIO + EPSILON;
     }

@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import exceptions.InvalidConfigurationException;
+import exceptions.InvalidMapException;
 import model.structures.HashTable;
 import model.structures.LinkedList;
 
@@ -21,7 +22,9 @@ import java.nio.file.Path;
  * returned.
  * <p>File formats (Position(x, y): x = column, y = row):</p>
  * <pre>
- * map.json      {"grid": [[0,0,0],[1,1,0],[0,0,0]]}          codes 0..4 (see {@link CellType})
+ * map.json      {"grid": [[0,0,0],[1,1,0],[0,0,0]], "center": {"x":0,"y":0}}
+ *               codes 0..4 (see {@link CellType}); "center" (Monitoring Center) is optional: by
+ *               default it is the first walkable cell, row by row
  * routes.json   {"routes": [{"from":{"x":0,"y":0}, "to":{"x":1,"y":0}, "distance":1.0}]}
  * vehicles.json {"vehicles": [{"id":"VEH-1", "type":"PATROL", "x":0, "y":0}]}
  * </pre>
@@ -141,15 +144,55 @@ public class ConfigLoader {
     }
 
     /**
-     * Loads the three files. If any of them is invalid, the whole load is rejected and the message
-     * names the file that failed; no partial configuration is returned.
-     * <p>Time: O(W·H + R + V). Space: O(W·H + R + V).</p>
+     * Loads the three files and builds the city graph (CyED RF29), then validates with BFS from the
+     * Monitoring Center that every zone is reachable (CyED RF30). If any file is invalid, the whole load
+     * is rejected and the message names the file that failed; no partial configuration is returned.
+     * <p>Time: O(W·H + R + V) to read, O(V²) to build the adjacency matrix and O(V + E) for the BFS.
+     * Best, average and worst case are the same: every cell, route and vehicle is read once.
+     * Space: O(V²) for the matrix.</p>
+     *
+     * @throws InvalidConfigurationException if a file is invalid or the Monitoring Center is not a
+     *                                       walkable cell of the map
+     * @throws InvalidMapException           if some zone cannot be reached from the Monitoring Center;
+     *                                       the message names the disconnected vertices
      */
     public SimulationConfig loadAll(String mapPath, String routesPath, String vehiclesPath) {
         CityMap map = loadMap(mapPath);
         LinkedList<Route> routes = loadRoutes(routesPath, map);
         LinkedList<Vehicle> vehicles = loadVehicles(vehiclesPath, map);
-        return new SimulationConfig(map, routes, vehicles);
+        Position center = loadCenter(mapPath, map);
+        RoadNetworkAnalyzer network = new RoadNetworkAnalyzer(map, center, routes);
+        network.validateMap();
+        return new SimulationConfig(map, routes, vehicles, network);
+    }
+
+    /**
+     * Reads the optional "center" of map.json; without it, the first walkable cell (row by row).
+     * <p>Time: O(1) with the field, O(W·H) worst case without it. Space: O(1).</p>
+     */
+    private Position loadCenter(String path, CityMap map) {
+        JsonObject root = readObject(path);
+        JsonElement element = root.get("center");
+        if (element == null || element.isJsonNull()) {
+            for (int y = 0; y < map.getHeight(); y++) {
+                for (int x = 0; x < map.getWidth(); x++) {
+                    if (map.isWalkable(x, y)) {
+                        return new Position(x, y);
+                    }
+                }
+            }
+            throw invalid(path, "el mapa no tiene celdas transitables para el Centro de Monitoreo");
+        }
+        Position center;
+        try {
+            center = readPosition(element.getAsJsonObject());
+        } catch (RuntimeException e) {
+            throw invalid(path, "el centro de monitoreo está mal formado");
+        }
+        if (!map.isWalkable(center)) {
+            throw invalid(path, "el Centro de Monitoreo " + center + " debe estar en una celda transitable");
+        }
+        return center;
     }
 
     // ------------------------------------------------------------ helpers
