@@ -2,25 +2,46 @@ package model;
 
 import exceptions.InvalidMapException;
 import exceptions.InvalidPositionException;
+import model.structures.AdjacencyListGraph;
+import model.structures.AdjacencyMatrixGraph;
+import model.structures.BfsResult;
+import model.structures.DfsResult;
+import model.structures.HashTable;
+import model.structures.IGraph;
 import model.structures.LinkedList;
-import model.structures.PriorityQueue;
-import model.structures.Queue;
+import model.structures.ShortestPaths;
 
 /**
- * Graph view of the map (RF-10). Every walkable cell is a vertex and every pair of 4-adjacent walkable
- * cells is joined by a {@link Road}. It answers connectivity questions from the Monitoring Center
- * and finds least-cost routes taking the congestion of each road into account.
+ * Graph view of the city (RF29). The 2D map keeps the matrix for the view, and this class keeps the
+ * same city as a weighted undirected {@code Graph<Position>} for the analysis:
+ * <ul>
+ *   <li>every walkable cell is a vertex;</li>
+ *   <li>every road segment is an edge whose weight is {@code baseDistance x congestionFactor}. By
+ *       default every pair of 4-adjacent walkable cells is a road of base distance 1; the routes file
+ *       can change those distances or add longer segments.</li>
+ * </ul>
+ * <p>The graph is kept in two representations (dual representation, technical requirement 15):
+ * adjacency lists, O(V + E) space, for BFS, DFS, Dijkstra, Prim and Kruskal; and an adjacency matrix,
+ * O(V²) space, for Floyd-Warshall. Every change of a road is applied to both.</p>
  */
 public class RoadNetworkAnalyzer {
 
+    /** Congestion added to a road for each vehicle in its zone (RF29). */
+    public static final double CONGESTION_STEP = 0.5;
+
     private final CityMap map;
     private final Position monitoringCenter;
-    private final Road[][] rightRoads; // rightRoads[y][x] joins (x,y) and (x+1,y)
-    private final Road[][] downRoads;  // downRoads[y][x] joins (x,y) and (x,y+1)
-    private int walkableCells;
+    private final AdjacencyListGraph<Position> graph = new AdjacencyListGraph<>();
+    private final AdjacencyMatrixGraph<Position> matrix = new AdjacencyMatrixGraph<>();
+    private final HashTable<Road, Road> roads = new HashTable<>();
+    private final HashTable<Road, Road> blocked = new HashTable<>();
+    private BfsResult<Position> coverage; // BFS from the centre; null when the topology changed
+    private int topologyVersion;          // grows every time a road is blocked or unblocked
 
     /**
-     * Builds the network. Time O(W*H), space O(W*H).
+     * Builds the network from the map: one vertex per walkable cell and one road of base distance 1
+     * between every pair of 4-adjacent walkable cells.
+     * <p>Time O(W·H) (plus O(V²) to fill the matrix). Space O(V²) for the matrix, O(V + E) for the lists.</p>
      *
      * @param monitoringCenter cell of the Monitoring Center (must be walkable)
      * @throws InvalidMapException      if the map is null
@@ -35,20 +56,63 @@ public class RoadNetworkAnalyzer {
         }
         this.map = map;
         this.monitoringCenter = monitoringCenter;
-        this.rightRoads = new Road[map.getHeight()][map.getWidth()];
-        this.downRoads = new Road[map.getHeight()][map.getWidth()];
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                if (map.isWalkable(x, y)) {
+                    Position cell = new Position(x, y);
+                    graph.addVertex(cell);
+                    matrix.addVertex(cell);
+                }
+            }
+        }
         for (int y = 0; y < map.getHeight(); y++) {
             for (int x = 0; x < map.getWidth(); x++) {
                 if (!map.isWalkable(x, y)) {
                     continue;
                 }
-                walkableCells++;
                 if (map.isWalkable(x + 1, y)) {
-                    rightRoads[y][x] = new Road(new Position(x, y), new Position(x + 1, y));
+                    addRoad(new Road(new Position(x, y), new Position(x + 1, y)));
                 }
                 if (map.isWalkable(x, y + 1)) {
-                    downRoads[y][x] = new Road(new Position(x, y), new Position(x, y + 1));
+                    addRoad(new Road(new Position(x, y), new Position(x, y + 1)));
                 }
+            }
+        }
+    }
+
+    /**
+     * Builds the network from the map and applies the routes loaded from JSON (RF29): a route between
+     * adjacent cells sets the base distance of that road; a route between non-adjacent cells adds a
+     * new road segment.
+     * <p>Time O(W·H + R). Space as the other constructor.</p>
+     *
+     * @throws InvalidMapException if the list is null or a route references a zone that does not exist
+     *                             ("La ruta referencia una zona inexistente") or has a non-positive distance
+     */
+    public RoadNetworkAnalyzer(CityMap map, Position monitoringCenter, LinkedList<Route> routes)
+            throws InvalidMapException, InvalidPositionException {
+        this(map, monitoringCenter);
+        if (routes == null) {
+            throw new InvalidMapException("La lista de rutas no puede ser nula.");
+        }
+        for (Route route : routes) {
+            if (route == null || !map.isWalkable(route.getOrigin()) || !map.isWalkable(route.getDestination())
+                    || route.getOrigin().equals(route.getDestination())) {
+                throw new InvalidMapException("La ruta referencia una zona inexistente: "
+                        + (route == null ? "null" : route.getOrigin() + " -> " + route.getDestination()) + ".");
+            }
+            if (!(route.getDistance() > 0) || Double.isInfinite(route.getDistance())) {
+                throw new InvalidMapException("La ruta " + route.getOrigin() + " -> " + route.getDestination()
+                        + " debe tener una distancia positiva.");
+            }
+            Road road = roads.get(new Road(route.getOrigin(), route.getDestination()));
+            if (road == null) {
+                road = new Road(route.getOrigin(), route.getDestination());
+                road.setBaseDistance(route.getDistance());
+                addRoad(road);
+            } else {
+                road.setBaseDistance(route.getDistance());
+                sync(road);
             }
         }
     }
@@ -57,26 +121,42 @@ public class RoadNetworkAnalyzer {
         return monitoringCenter;
     }
 
+    /** @return the city graph with adjacency lists. Read it; change roads only through this class. */
+    public IGraph<Position> getGraph() {
+        return graph;
+    }
+
+    /** @return the same city graph with an adjacency matrix (used by Floyd-Warshall). */
+    public IGraph<Position> getMatrixGraph() {
+        return matrix;
+    }
+
+    /** @return number of block/unblock changes so far; RF33 uses it to know when to recompute. */
+    public int getTopologyVersion() {
+        return topologyVersion;
+    }
+
+    /** @return every road of the network, blocked ones included. Time O(E + capacity). */
+    public LinkedList<Road> getRoads() {
+        return roads.values();
+    }
+
+    // ---------------------------------------------------------------- roads and weights (RF29)
+
     /**
-     * Returns the road that joins two cells, or null if they are not adjacent walkable cells.
-     * <p>Time O(1), space O(1).</p>
+     * Returns the road that joins two cells, or null if there is none.
+     * <p>Time O(1) average (hash lookup), space O(1).</p>
      */
     public Road findRoad(Position a, Position b) {
-        if (a == null || b == null || !map.isInside(a) || !map.isInside(b)) {
+        if (a == null || b == null) {
             return null;
         }
-        int dx = b.getX() - a.getX();
-        int dy = b.getY() - a.getY();
-        if (Math.abs(dx) + Math.abs(dy) != 1) {
-            return null;
-        }
-        Position first = (dx < 0 || dy < 0) ? b : a; // the one with the smaller coordinate
-        return dx != 0 ? rightRoads[first.getY()][first.getX()] : downRoads[first.getY()][first.getX()];
+        return roads.get(new Road(a, b));
     }
 
     /**
      * Sets the effective weight of a road (base distance x congestion) to the given value.
-     * <p>Time O(1), space O(1).</p>
+     * <p>Time O(1) average on the matrix, O(deg) on the lists. Space O(1).</p>
      *
      * @throws InvalidMapException if the road does not exist or the weight is not positive
      */
@@ -86,15 +166,17 @@ public class RoadNetworkAnalyzer {
             throw new InvalidMapException("El peso de la vía " + road + " debe ser mayor que 0.");
         }
         road.setCongestionFactor(weight / road.getBaseDistance());
+        sync(road);
     }
 
-    /** Sets the base distance of a road (RF-15 loads it from the routes file). @throws InvalidMapException if invalid */
+    /** Sets the base distance of a road. @throws InvalidMapException if invalid */
     public void setBaseDistance(Position a, Position b, double distance) throws InvalidMapException {
         Road road = requireRoad(a, b);
         if (!(distance > 0)) {
             throw new InvalidMapException("La distancia de la vía " + road + " debe ser mayor que 0.");
         }
         road.setBaseDistance(distance);
+        sync(road);
     }
 
     /** Sets the congestion factor of a road (it multiplies the base distance). @throws InvalidMapException if invalid */
@@ -104,133 +186,298 @@ public class RoadNetworkAnalyzer {
             throw new InvalidMapException("El factor de congestión de la vía " + road + " debe ser mayor que 0.");
         }
         road.setCongestionFactor(factor);
+        sync(road);
     }
 
     /**
-     * True if every walkable cell can be reached from the Monitoring Center.
-     * <p>Time: O(W*H) in every case (breadth-first search). Space: O(W*H).</p>
-     */
-    public boolean isConnected() {
-        return countReachable(reachableFromCenter()) == walkableCells;
-    }
-
-    /**
-     * Rejects a map that has unreachable zones, naming the disconnected vertices.
-     * <p>Time: O(W*H). Space: O(W*H).</p>
+     * Recalculates the congestion factor of every road from the vehicles in each zone (RF29):
+     * {@code factor = 1 + CONGESTION_STEP x n}, where n is the number of vehicles in the busier of the
+     * two zones of its ends. Zones are the {@link AccidentDetector#ZONE_SIZE} x ZONE_SIZE blocks used by
+     * the "critical congestion" accident criterion.
+     * <p>Time O(n + E) with n vehicles. Space O(Z) for the counters of the Z zones.</p>
      *
-     * @throws InvalidMapException if some walkable cell is not reachable from the Monitoring Center
+     * @throws InvalidMapException if the list is null
      */
-    public void validateMap() throws InvalidMapException {
-        boolean[][] reachable = reachableFromCenter();
-        StringBuilder unreachable = new StringBuilder();
-        for (int y = 0; y < map.getHeight(); y++) {
-            for (int x = 0; x < map.getWidth(); x++) {
-                if (map.isWalkable(x, y) && !reachable[y][x]) {
-                    if (unreachable.length() > 0) {
-                        unreachable.append(", ");
-                    }
-                    unreachable.append(new Position(x, y));
-                }
+    public void updateCongestion(LinkedList<Vehicle> vehicles) throws InvalidMapException {
+        if (vehicles == null) {
+            throw new InvalidMapException("La lista de vehículos no puede ser nula.");
+        }
+        int size = AccidentDetector.ZONE_SIZE;
+        int zonesX = (map.getWidth() + size - 1) / size;
+        int zonesY = (map.getHeight() + size - 1) / size;
+        int[][] count = new int[zonesY][zonesX];
+        for (Vehicle v : vehicles) {
+            Position p = v == null ? null : v.getPosition();
+            if (p != null && map.isInside(p)) {
+                count[p.getY() / size][p.getX() / size]++;
             }
         }
-        if (unreachable.length() > 0) {
+        for (Road road : roads.values()) {
+            int n = Math.max(count[road.getFrom().getY() / size][road.getFrom().getX() / size],
+                    count[road.getTo().getY() / size][road.getTo().getX() / size]);
+            road.setCongestionFactor(1 + CONGESTION_STEP * n);
+            sync(road);
+        }
+    }
+
+    // ---------------------------------------------------------------- connectivity and coverage (RF30)
+
+    /**
+     * True if every zone can be reached from the Monitoring Center.
+     * <p>Time: O(V + E) the first time (BFS on the lists), O(1) while the topology does not change.
+     * Space O(V).</p>
+     */
+    public boolean isConnected() {
+        return coverage().reachedAll();
+    }
+
+    /**
+     * Rejects a map that has unreachable zones, naming the disconnected vertices (RF30).
+     * <p>Time O(V + E) (BFS from the Monitoring Center). Space O(V).</p>
+     *
+     * @throws InvalidMapException if some zone is not reachable from the Monitoring Center
+     */
+    public void validateMap() throws InvalidMapException {
+        LinkedList<Position> unreachable = coverage().getUnreachable();
+        if (!unreachable.isEmpty()) {
+            StringBuilder names = new StringBuilder();
+            for (Position p : unreachable) {
+                if (names.length() > 0) {
+                    names.append(", ");
+                }
+                names.append(p);
+            }
             throw new InvalidMapException("El mapa tiene zonas inalcanzables desde el Centro de Monitoreo "
-                    + monitoringCenter + ": " + unreachable);
+                    + monitoringCenter + ": " + names);
         }
     }
 
     /**
-     * Connected components of the network once the given roads are blocked.
-     * Components are listed in the order of their first cell (row by row).
-     * <p>Time: O(W*H + W*H*b) with b blocked roads (each edge test searches the blocked list). Space: O(W*H).</p>
+     * Number of road segments of the shortest path from the Monitoring Center (RF30 coverage indicator).
+     * <p>Time O(1) average once the BFS is computed. Space O(1).</p>
      *
-     * @throws InvalidMapException if the list is null or a blocked road does not exist
+     * @return the number of segments, or -1 if the zone cannot be reached
+     * @throws InvalidPositionException if the position is not a zone of the map
+     */
+    public int getHopsFromCenter(Position position) throws InvalidPositionException {
+        requireVertex(position, "La zona");
+        return coverage().getDistance(position);
+    }
+
+    /** @return percentage (0-100) of zones reachable from the Monitoring Center. Time O(1) after the BFS. */
+    public double getCoveragePercentage() {
+        int total = graph.vertexCount();
+        return total == 0 ? 0.0 : 100.0 * coverage().getReachableCount() / total;
+    }
+
+    // ---------------------------------------------------------------- blocked roads and components (RF31)
+
+    /**
+     * Blocks a road: its edge is removed temporarily from both representations.
+     * <p>Time O(deg) on the lists, O(1) on the matrix. Space O(1).</p>
+     *
+     * @throws InvalidMapException if the road does not exist
+     */
+    public void blockRoad(Position a, Position b) throws InvalidMapException {
+        Road road = requireRoad(a, b);
+        if (blocked.containsKey(road)) {
+            return;
+        }
+        blocked.put(road, road);
+        graph.removeEdge(road.getFrom(), road.getTo());
+        matrix.removeEdge(road.getFrom(), road.getTo());
+        topologyChanged();
+    }
+
+    /**
+     * Unblocks a road, restoring its edge with its current weight.
+     * <p>Time O(deg) on the lists, O(1) on the matrix. Space O(1).</p>
+     *
+     * @throws InvalidMapException if the road does not exist
+     */
+    public void unblockRoad(Position a, Position b) throws InvalidMapException {
+        Road road = requireRoad(a, b);
+        if (blocked.remove(road) != null) {
+            sync(road);
+            topologyChanged();
+        }
+    }
+
+    /** @return true if the road exists and is blocked. Time O(1) average. */
+    public boolean isBlocked(Position a, Position b) {
+        return a != null && b != null && blocked.containsKey(new Road(a, b));
+    }
+
+    /**
+     * Connected components of the current network, blocked roads excluded (RF31, DFS).
+     * <p>Time O(V + E). Space O(V).</p>
+     */
+    public LinkedList<LinkedList<Position>> getComponents() {
+        return graph.dfs().getComponents();
+    }
+
+    /**
+     * Connected components once the given roads are blocked; the network is left as it was.
+     * <p>Time O(V + E + b) with b roads to block. Space O(V).</p>
+     *
+     * @throws InvalidMapException if the list is null or a road does not exist
      */
     public LinkedList<LinkedList<Position>> findDisconnectedComponents(LinkedList<Road> blockedRoads)
             throws InvalidMapException {
         if (blockedRoads == null) {
             throw new InvalidMapException("La lista de vías bloqueadas no puede ser nula.");
         }
-        for (Road blocked : blockedRoads) {
-            if (blocked == null || findRoad(blocked.getFrom(), blocked.getTo()) == null) {
-                throw new InvalidMapException("La vía bloqueada " + blocked + " no existe en el mapa.");
+        LinkedList<Road> newlyBlocked = new LinkedList<>();
+        for (Road r : blockedRoads) {
+            if (r == null || findRoad(r.getFrom(), r.getTo()) == null) {
+                throw new InvalidMapException("La vía bloqueada " + r + " no existe en el mapa.");
             }
         }
-        boolean[][] visited = new boolean[map.getHeight()][map.getWidth()];
-        LinkedList<LinkedList<Position>> components = new LinkedList<>();
-        for (int y = 0; y < map.getHeight(); y++) {
-            for (int x = 0; x < map.getWidth(); x++) {
-                if (map.isWalkable(x, y) && !visited[y][x]) {
-                    components.addLast(collectComponent(new Position(x, y), visited, blockedRoads));
+        try {
+            for (Road r : blockedRoads) {
+                if (!isBlocked(r.getFrom(), r.getTo())) {
+                    blockRoad(r.getFrom(), r.getTo());
+                    newlyBlocked.addLast(r);
                 }
             }
+            return getComponents();
+        } finally {
+            for (Road r : newlyBlocked) {
+                unblockRoad(r.getFrom(), r.getTo());
+            }
         }
-        return components;
     }
 
     /**
-     * Least-cost route using Dijkstra, with the weight of every road (congestion included).
-     * An unreachable destination is not an error: the result has infinite cost and reachable = false.
-     * <p>Time: O((V + E) log V) with V cells and E roads; best O(1) (origin equals destination). Space: O(V).</p>
+     * Incidents that are in a component with no AVAILABLE vehicle, so no vehicle can reach them (RF31).
+     * <p>Time O(V + E + n + i) with n vehicles and i incidents (one DFS). Space O(V).</p>
+     *
+     * @throws InvalidMapException if a list is null
+     */
+    public LinkedList<Incident> findIsolatedIncidents(LinkedList<Incident> incidents, LinkedList<Vehicle> vehicles)
+            throws InvalidMapException {
+        if (incidents == null || vehicles == null) {
+            throw new InvalidMapException("Las listas de incidentes y vehículos no pueden ser nulas.");
+        }
+        DfsResult<Position> dfs = graph.dfs();
+        boolean[] served = new boolean[dfs.getComponentCount()];
+        for (Vehicle v : vehicles) {
+            if (v != null && v.getStatus() == VehicleStatus.AVAILABLE && graph.containsVertex(v.getPosition())) {
+                served[dfs.componentOf(v.getPosition())] = true;
+            }
+        }
+        LinkedList<Incident> isolated = new LinkedList<>();
+        for (Incident incident : incidents) {
+            if (incident == null) {
+                continue;
+            }
+            Position at = incident.getLocation();
+            if (!graph.containsVertex(at) || !served[dfs.componentOf(at)]) {
+                isolated.addLast(incident);
+            }
+        }
+        return isolated;
+    }
+
+    // ---------------------------------------------------------------- cycles and risk points (RF31)
+
+    /** @return true if the road network has at least one cycle. Time O(V + E) (DFS). Space O(V). */
+    public boolean hasCycles() {
+        return graph.dfs().hasCycle();
+    }
+
+    /**
+     * Risk points (RF31): cells that lie on a cycle of the road network and where the planned routes of
+     * two or more moving vehicles (EN_ROUTE) converge. The "two routes cross at a critical point" accident
+     * criterion uses them.
+     * <p>Time O(V + E + L) with L the total length of the routes (one DFS plus hash counters).
+     * Space O(V).</p>
+     *
+     * @return the risk points, in the order they first appear in the routes
+     * @throws InvalidMapException if the list is null
+     */
+    public LinkedList<Position> findRiskPoints(LinkedList<Vehicle> vehicles) throws InvalidMapException {
+        if (vehicles == null) {
+            throw new InvalidMapException("La lista de vehículos no puede ser nula.");
+        }
+        DfsResult<Position> dfs = graph.dfs();
+        HashTable<Position, Integer> routesThrough = new HashTable<>();
+        LinkedList<Position> firstSeen = new LinkedList<>();
+        for (Vehicle v : vehicles) {
+            if (v == null || v.getStatus() != VehicleStatus.EN_ROUTE || v.getPlannedRoute() == null) {
+                continue;
+            }
+            HashTable<Position, Boolean> counted = new HashTable<>(); // a route counts once per cell
+            for (Position cell : v.getPlannedRoute()) {
+                if (cell == null || counted.containsKey(cell) || !graph.containsVertex(cell) || !dfs.isOnCycle(cell)) {
+                    continue;
+                }
+                counted.put(cell, Boolean.TRUE);
+                Integer n = routesThrough.get(cell);
+                if (n == null) {
+                    firstSeen.addLast(cell);
+                    routesThrough.put(cell, 1);
+                } else {
+                    routesThrough.put(cell, n + 1);
+                }
+            }
+        }
+        LinkedList<Position> risk = new LinkedList<>();
+        for (Position cell : firstSeen) {
+            if (routesThrough.get(cell) >= 2) {
+                risk.addLast(cell);
+            }
+        }
+        return risk;
+    }
+
+    // ---------------------------------------------------------------- least-cost route
+
+    /**
+     * Least-cost route using Dijkstra on the adjacency lists, with the weight of every road (congestion
+     * included). An unreachable destination is not an error: the result has infinite cost and
+     * reachable = false.
+     * <p>Time: O((V + E) log V); best O(1) work after the setup when origin equals destination. Space O(V + E).</p>
      *
      * @throws InvalidPositionException if origin or destination is not a vertex (outside the map or an obstacle)
      */
     public LeastCostRoute findLeastCostRoute(Position origin, Position destination) throws InvalidPositionException {
         requireVertex(origin, "El origen");
         requireVertex(destination, "El destino");
-
-        int width = map.getWidth();
-        int total = width * map.getHeight();
-        double[] cost = new double[total];
-        int[] parent = new int[total];
-        for (int i = 0; i < total; i++) {
-            cost[i] = Double.POSITIVE_INFINITY;
-            parent[i] = -1;
+        ShortestPaths<Position> paths = graph.dijkstra(origin);
+        if (!paths.isReachable(destination)) {
+            return new LeastCostRoute(Double.POSITIVE_INFINITY, new LinkedList<>(), false);
         }
-        int start = origin.getY() * width + origin.getX();
-        int goal = destination.getY() * width + destination.getX();
-        cost[start] = 0.0;
-
-        // "compare > 0 means more priority": the cheapest candidate is the most prioritary
-        PriorityQueue<double[]> candidates = new PriorityQueue<>((a, b) -> Double.compare(b[0], a[0]));
-        candidates.insert(new double[]{0.0, start});
-        while (!candidates.isEmpty()) {
-            double[] best = candidates.extractMax();
-            int node = (int) best[1];
-            if (best[0] > cost[node]) {
-                continue; // outdated entry
-            }
-            if (node == goal) {
-                break;
-            }
-            Position current = new Position(node % width, node / width);
-            for (Direction direction : Direction.values()) {
-                Position next = current.translate(direction);
-                Road road = findRoad(current, next);
-                if (road == null) {
-                    continue;
-                }
-                int nextIndex = next.getY() * width + next.getX();
-                double candidateCost = cost[node] + road.getWeight();
-                if (candidateCost < cost[nextIndex]) {
-                    cost[nextIndex] = candidateCost;
-                    parent[nextIndex] = node;
-                    candidates.insert(new double[]{candidateCost, nextIndex});
-                }
-            }
-        }
-
-        LinkedList<Position> route = new LinkedList<>();
-        if (cost[goal] == Double.POSITIVE_INFINITY) {
-            return new LeastCostRoute(Double.POSITIVE_INFINITY, route, false);
-        }
-        for (int node = goal; node != -1; node = parent[node]) {
-            route.addFirst(new Position(node % width, node / width));
-        }
-        return new LeastCostRoute(cost[goal], route, true);
+        return new LeastCostRoute(paths.getDistance(destination), paths.getPath(destination), true);
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private void addRoad(Road road) {
+        roads.put(road, road);
+        sync(road);
+    }
+
+    /** Copies the current weight of a road to both representations (skipped while it is blocked). */
+    private void sync(Road road) {
+        if (blocked.containsKey(road)) {
+            return;
+        }
+        graph.addEdge(road.getFrom(), road.getTo(), road.getWeight());
+        matrix.addEdge(road.getFrom(), road.getTo(), road.getWeight());
+    }
+
+    private void topologyChanged() {
+        coverage = null;
+        topologyVersion++;
+    }
+
+    private BfsResult<Position> coverage() {
+        if (coverage == null) {
+            coverage = graph.bfs(monitoringCenter);
+        }
+        return coverage;
+    }
 
     private Road requireRoad(Position a, Position b) throws InvalidMapException {
         Road road = findRoad(a, b);
@@ -241,47 +488,8 @@ public class RoadNetworkAnalyzer {
     }
 
     private void requireVertex(Position position, String name) throws InvalidPositionException {
-        if (position == null || !map.isWalkable(position)) {
+        if (position == null || !graph.containsVertex(position)) {
             throw new InvalidPositionException(name + " " + position + " no es un vértice de la red (fuera del mapa u obstáculo).");
         }
-    }
-
-    private boolean[][] reachableFromCenter() {
-        boolean[][] visited = new boolean[map.getHeight()][map.getWidth()];
-        collectComponent(monitoringCenter, visited, new LinkedList<Road>());
-        return visited;
-    }
-
-    private int countReachable(boolean[][] visited) {
-        int count = 0;
-        for (boolean[] row : visited) {
-            for (boolean cell : row) {
-                if (cell) {
-                    count++;
-                }
-            }
-        }
-        return count;
-    }
-
-    /** Breadth-first search from a cell, skipping blocked roads; marks the visited cells and returns them. */
-    private LinkedList<Position> collectComponent(Position source, boolean[][] visited, LinkedList<Road> blocked) {
-        LinkedList<Position> component = new LinkedList<>();
-        Queue<Position> pending = new Queue<>();
-        visited[source.getY()][source.getX()] = true;
-        pending.enqueue(source);
-        while (!pending.isEmpty()) {
-            Position current = pending.dequeue();
-            component.addLast(current);
-            for (Direction direction : Direction.values()) {
-                Position next = current.translate(direction);
-                Road road = findRoad(current, next);
-                if (road != null && !visited[next.getY()][next.getX()] && !blocked.contains(road)) {
-                    visited[next.getY()][next.getX()] = true;
-                    pending.enqueue(next);
-                }
-            }
-        }
-        return component;
     }
 }
