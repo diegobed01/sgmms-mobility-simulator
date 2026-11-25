@@ -96,4 +96,9 @@ public class CityMap {
     public void applyCongestion(Position a, Position b, double factor) {
         throw new UnsupportedOperationException("Not implemented yet");
     }
-}
+
+    /** Congestion factor stored for the road a-b (1 if none). Not implemented yet. */
+    public double getCongestionFactor(Position a, Position b) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+}

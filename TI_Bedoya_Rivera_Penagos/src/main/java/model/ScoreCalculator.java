@@ -11,6 +11,12 @@ public class ScoreCalculator {
 
     static final int BONUS_POINTS = 20;
 
+    /** Points added when the dispatched vehicle had the minimum route cost (CyED RF35). */
+    public static final int ROUTING_BONUS = 10;
+
+    /** Points subtracted when the route cost is above WASTE_RATIO times the optimum (CyED RF35). */
+    public static final int RESOURCE_PENALTY = 15;
+
     public ScoreCalculator() {
     }
 
@@ -45,6 +51,14 @@ public class ScoreCalculator {
         operator.addScore(points);
         resolved.markScored();
         return new ScoreResult(points, bonus, operator.getScore());
+    }
+
+    /**
+     * Scores a resolved incident taking the routing decision into account (CyED RF35). Not implemented yet.
+     */
+    public ScoreResult calculateScore(Incident resolved, Operator operator, DispatchRecord dispatch)
+            throws InvalidScoreException {
+        throw new UnsupportedOperationException("Not implemented yet");
     }
 
     private int basePoints(Severity severity) {

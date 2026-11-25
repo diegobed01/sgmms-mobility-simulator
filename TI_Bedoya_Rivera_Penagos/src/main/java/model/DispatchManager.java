@@ -42,6 +42,24 @@ public class DispatchManager {
         incidents.setEventQueue(eventQueue);
     }
 
+    /**
+     * Connects the road network (CyED RF32/RF33): assignments get a Dijkstra route and suggestions use
+     * the Floyd-Warshall response matrix. Not implemented yet.
+     */
+    public void setRoadNetwork(RoadNetworkAnalyzer network) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** @return the response matrix built from the road network, or null without network. Not implemented yet. */
+    public ResponseTimeMatrix getResponseMatrix() {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** @return the routing record of the dispatch of an incident, or null. Not implemented yet. */
+    public DispatchRecord getDispatchRecord(String incidentId) {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
     /** Listener notified every time an incident is resolved (e.g. the score calculator, RF-14). */
     public void setResolutionListener(ResolutionListener resolutionListener) {
         this.resolutionListener = resolutionListener;
@@ -236,4 +254,4 @@ public class DispatchManager {
     public int getActionCount() {
         return actionHistory.size();
     }
-}
+}

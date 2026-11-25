@@ -23,4 +23,14 @@ public class ScoreResult {
 
     /** @return the operator score after adding the points. */
     public int getUpdatedScore() { return updatedScore; }
+
+    /** @return true if the routing bonus was applied (CyED RF35). Not implemented yet. */
+    public boolean isRoutingBonusApplied() {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
+
+    /** @return true if the resource penalty was applied (CyED RF35). Not implemented yet. */
+    public boolean isResourcePenaltyApplied() {
+        throw new UnsupportedOperationException("Not implemented yet");
+    }
 }

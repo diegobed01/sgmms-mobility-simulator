@@ -1,7 +1,6 @@
 package model.structures;
 
 import exceptions.EmptyStructureException;
-
 import java.io.Serializable;
 
 /**
