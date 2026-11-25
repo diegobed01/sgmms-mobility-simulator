@@ -99,7 +99,8 @@ public class CityMap {
      * Multiplies the congestion factor of the road a-b (two 4-adjacent walkable cells) by the given
      * factor. The road network built from this map uses it as the weight of the road
      * (base distance x congestion, RF29); the emergency corridors ignore it (RF34).
-     * <p>Time: O(1) average (hash lookup). Space: O(1).</p>
+     * <p>Time: best O(1), average O(1) (hash lookup); worst O(r) if the r congested roads fall in the same
+     * bucket. Space: O(1).</p>
      *
      * @throws InvalidMapException if a cell is null, outside the map or an obstacle, the cells are not
      *                             adjacent, or the factor is not a positive finite number
@@ -115,7 +116,7 @@ public class CityMap {
 
     /**
      * @return the congestion factor of the road a-b, 1 if none was applied.
-     * <p>Time: O(1) average. Space: O(1).</p>
+     * <p>Time: best O(1), average O(1); worst O(r) with r congested roads in one bucket. Space: O(1).</p>
      */
     public double getCongestionFactor(Position a, Position b) {
         if (a == null || b == null) {

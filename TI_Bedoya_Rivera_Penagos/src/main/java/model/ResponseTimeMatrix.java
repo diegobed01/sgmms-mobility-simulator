@@ -37,7 +37,8 @@ public class ResponseTimeMatrix {
 
     /**
      * Least-cost distance between two zones.
-     * <p>Time: O(1) average while the network does not change; O(V³) the first query after a change.
+     * <p>Time: best O(1) and average O(1) (hash lookup of the two vertices + matrix cell) while the
+     * network does not change; worst O(V³), the first query after a change runs Floyd-Warshall.
      * Space: O(V²) for the matrix.</p>
      *
      * @return the distance, or {@code Double.POSITIVE_INFINITY} if there is no route
@@ -51,7 +52,8 @@ public class ResponseTimeMatrix {
 
     /**
      * "Estimated response time per zone" indicator: time from the Monitoring Center to the zone.
-     * <p>Time: O(1) average while the network does not change. Space: O(1).</p>
+     * <p>Time: best O(1), average O(1) (one {@link #getDistance} with the matrix up to date); worst
+     * O(V³) after a change of the network. Space: O(1).</p>
      *
      * @return distance / {@link #RESPONSE_SPEED}, infinite if the zone cannot be reached
      * @throws InvalidPositionException if the zone is null, outside the map or an obstacle

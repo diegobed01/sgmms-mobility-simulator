@@ -247,7 +247,8 @@ public class RoadNetworkAnalyzer {
 
     /**
      * Rejects a map that has unreachable zones, naming the disconnected vertices (RF30).
-     * <p>Time O(V + E) (BFS from the Monitoring Center). Space O(V).</p>
+     * <p>Time: best O(1) when the BFS is cached and the topology did not change; average and worst
+     * O(V + E) (BFS from the Monitoring Center over the adjacency lists). Space O(V).</p>
      *
      * @throws InvalidMapException if some zone is not reachable from the Monitoring Center
      */
@@ -451,7 +452,8 @@ public class RoadNetworkAnalyzer {
      * Least-cost route using Dijkstra on the adjacency lists, with the weight of every road (congestion
      * included). An unreachable destination is not an error: the result has infinite cost and
      * reachable = false.
-     * <p>Time: O((V + E) log V); best O(1) work after the setup when origin equals destination. Space O(V + E).</p>
+     * <p>Time: best O(V) (origin equals destination: only the initialisation of the distances); average
+     * and worst O((V + E) log V) (Dijkstra with the custom min-heap and lazy deletion). Space O(V + E).</p>
      *
      * @throws InvalidPositionException if origin or destination is not a vertex (outside the map or an obstacle)
      */

@@ -85,13 +85,23 @@ public class EmergencyCorridorService {
         return toRoads(kruskal);
     }
 
-    /** @return total cost of Prim's tree. @throws InvalidMapException if disconnected */
+    /**
+     * @return total cost of Prim's tree
+     * <p>Time: best and average O(1) (cached tree, the network did not change); worst O(V + E + E log V
+     * + E log E) when the network changed and both trees are rebuilt. Space: O(V + E).</p>
+     * @throws InvalidMapException if disconnected
+     */
     public double getPrimCost() throws InvalidMapException {
         compute();
         return prim.getTotalWeight();
     }
 
-    /** @return total cost of Kruskal's tree. @throws InvalidMapException if disconnected */
+    /**
+     * @return total cost of Kruskal's tree
+     * <p>Time: best and average O(1) (cached tree); worst O(V + E + E log V + E log E) after a change of
+     * the network. Space: O(V + E).</p>
+     * @throws InvalidMapException if disconnected
+     */
     public double getKruskalCost() throws InvalidMapException {
         compute();
         return kruskal.getTotalWeight();
