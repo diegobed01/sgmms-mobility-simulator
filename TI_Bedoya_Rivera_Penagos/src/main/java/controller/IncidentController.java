@@ -222,6 +222,10 @@ public class IncidentController {
             showError("Selecciona un incidente de la tabla o búscalo por su ID.");
             return;
         }
+        if (actions != null && DispatchActions.goesThroughDispatch(statusBox.getValue())) {
+            updateThroughDispatch();
+            return;
+        }
         try {
             Incident updated = incidents.updateIncident(current.getId(), statusBox.getValue(),
                     IncidentForm.optionalId(vehicleField.getText()),
@@ -234,6 +238,33 @@ public class IncidentController {
                     + IncidentFormatter.label(updated.getStatus()) + ".");
         } catch (InvalidIncidentException | IncidentNotFoundException | VehicleNotFoundException
                  | InvalidStatusTransitionException e) {
+            showError(e.getMessage());
+        }
+        refresh();
+    }
+
+    /**
+     * "En proceso" and "Resuelto" from the update form go through the dispatch, so the vehicle is
+     * assigned or freed and the resolution adds the points to the operator.
+     */
+    private void updateThroughDispatch() {
+        try {
+            String id = current.getId();
+            IncidentStatus status = statusBox.getValue();
+            ScoreResult score = actions.changeStatus(current, status, vehicleField.getText());
+            vehicleField.clear();
+            resolutionField.clear();
+            statusBox.setValue(null);
+            if (status == IncidentStatus.RESOLVED) {
+                showOk("Incidente " + id + " resuelto; el vehículo queda disponible."
+                        + (score == null ? "" : " +" + score.getPoints() + " puntos (total " + score.getUpdatedScore() + ")."));
+                current = null;
+                detailLabel.setText("");
+            } else {
+                showOk("Incidente " + id + " actualizado: " + IncidentFormatter.label(status) + ".");
+                select(incidents.findIncidentById(id));
+            }
+        } catch (SGMMSException e) {
             showError(e.getMessage());
         }
         refresh();
@@ -263,7 +294,9 @@ public class IncidentController {
                 String vehicleId = vehicleField.getText();
                 actions.assign(vehicleId, current.getId());
                 vehicleField.clear();
-                showOk("Vehículo " + vehicleId.trim() + " asignado a " + current.getId() + ": va en camino.");
+                showOk("Vehículo " + vehicleId.trim() + " asignado a " + current.getId() + ": va en camino."
+                        + (actions.isShared() ? " Avanza una celda por segundo mientras la simulación esté"
+                        + " iniciada (botón Iniciar del menú principal)." : ""));
                 select(incidents.findIncidentById(current.getId()));
             } catch (SGMMSException e) {
                 showError(e.getMessage());
