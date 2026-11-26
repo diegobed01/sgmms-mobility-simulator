@@ -195,9 +195,13 @@ public class IncidentManager implements IncidentLookup {
             dispatchQueue.remove(incident); // it no longer waits for a vehicle (RF23)
         }
         if (changesStatus) {
-            incident.setStatus(newStatus);
+            // The resolution time is written before the status: a thread that reads the incidents
+            // outside this lock (the statistics screen) never sees RESOLVED without its time.
             if (newStatus == IncidentStatus.RESOLVED) {
                 incident.setResolutionTime(resolutionTime);
+            }
+            incident.setStatus(newStatus);
+            if (newStatus == IncidentStatus.RESOLVED) {
                 // Atomic removal from the active structures; the hash table keeps it (history).
                 activeTree.remove(incident);
                 removeFromAttentionQueue(incident);

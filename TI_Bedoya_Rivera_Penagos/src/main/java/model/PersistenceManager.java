@@ -80,7 +80,10 @@ public class PersistenceManager {
             throw new PersistenceException("No existe el archivo de guardado " + source.getName() + ".");
         }
         Object read;
-        try (ObjectInputStream in = new ObjectInputStream(new FileInputStream(source))) {
+        // Both streams are resources: if the header is corrupt the ObjectInputStream constructor fails,
+        // and the FileInputStream must still be closed (on Windows an open file cannot be deleted).
+        try (FileInputStream file = new FileInputStream(source);
+             ObjectInputStream in = new ObjectInputStream(file)) {
             read = in.readObject();
         } catch (InvalidClassException e) {
             throw new PersistenceException("El archivo " + source.getName()
