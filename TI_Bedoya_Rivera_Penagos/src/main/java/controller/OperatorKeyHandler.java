@@ -63,7 +63,7 @@ public class OperatorKeyHandler {
             return Outcome.IGNORED;
         }
         try {
-            operator.move(direction);
+            operator.moveOperator(direction);
             return Outcome.MOVED;
         } catch (InvalidMovementException rejected) {
             message = rejected.getMessage();

@@ -73,6 +73,20 @@ public class VehicleManager implements VehicleLookup {
     }
 
     /**
+     * Puts back a vehicle recovered from a saved simulation (RF-16) with its position, state, incident
+     * and planned route. If a vehicle with the same ID exists (the one of the JSON file), it is replaced.
+     * <p>Time: O(1) average. Space: O(1).</p>
+     *
+     * @throws InvalidVehicleException if the vehicle or its ID is null
+     */
+    public synchronized void restoreVehicle(Vehicle vehicle) throws InvalidVehicleException {
+        if (vehicle == null || vehicle.getId() == null) {
+            throw new InvalidVehicleException("No se puede recuperar un vehículo nulo o sin ID.");
+        }
+        vehicles.put(vehicle.getId(), vehicle);
+    }
+
+    /**
      * Finds a vehicle by ID.
      * <p>Time: best O(1), average O(1), worst O(n). Space: O(1).</p>
      *

@@ -3,8 +3,11 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.canvas.Canvas?>
 <?import javafx.scene.control.CheckBox?>
+<?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Pane?>
 <?import javafx.scene.layout.VBox?>
 
@@ -26,8 +29,16 @@
                 <Insets top="8"/>
             </padding>
             <CheckBox fx:id="corridorsCheck" text="Mostrar corredores de emergencia" selected="true"/>
+            <HBox spacing="8">
+                <Label text="Consulta de movilidad:" style="-fx-font-weight: bold;" minWidth="150"/>
+                <TextField fx:id="originField" promptText="Origen x,y" prefWidth="100"/>
+                <TextField fx:id="destinationField" promptText="Destino x,y" prefWidth="100"/>
+                <Button text="Calcular" onAction="#onMobilityQuery"/>
+                <Button text="Limpiar" onAction="#onClearQuery"/>
+            </HBox>
+            <Label fx:id="mobilityLabel" text="" wrapText="true"/>
             <Label fx:id="messageLabel" text=""/>
-            <Label wrapText="true" text="W, A, S, D o flechas: mover al operador | U: deshacer el último movimiento | Clic en una celda: ver qué hay en ella"/>
+            <Label wrapText="true" text="W, A, S, D o flechas: mover al operador | U: deshacer el último movimiento | Clic en una celda: ver qué hay en ella y usarla como origen o destino de la consulta"/>
             <Label wrapText="true" text="Vehículos (cuadrado): P patrulla, A ambulancia, B bomberos. Borde: blanco disponible, ámbar en camino, verde atendiendo, gris fuera de servicio."/>
             <Label wrapText="true" text="Incidentes (rombo, más grande = más grave): A accidente, R robo, F incendio. Línea verde gruesa: corredor de emergencia. Círculo azul: operador."/>
         </VBox>
