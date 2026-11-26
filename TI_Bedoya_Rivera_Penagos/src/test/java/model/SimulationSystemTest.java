@@ -131,6 +131,9 @@ class SimulationSystemTest {
         Incident accident = sim.reportIncident(IncidentType.ACCIDENT, Z, Severity.HIGH, "choque");
 
         assertTrue(sim.assign("AMB-FAR", accident.getId()));
+        // AMB-NEAR leaves to another call, so AMB-FAR does not crash into it at (0,4) on its way
+        Incident other = sim.reportIncident(IncidentType.ACCIDENT, new Position(4, 4), Severity.LOW, "otro");
+        assertTrue(sim.assign("AMB-NEAR", other.getId()));
         assertEquals(10, tickUntilAttended(accident, 50));
         ScoreResult score = sim.resolve(accident.getId());
 

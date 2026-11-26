@@ -8,6 +8,7 @@ import exceptions.InvalidStatusTransitionException;
 import exceptions.VehicleNotAvailableException;
 import exceptions.VehicleNotFoundException;
 import model.structures.HashTable;
+import model.structures.LinkedList;
 import model.structures.PriorityQueue;
 import model.structures.Stack;
 
@@ -38,6 +39,8 @@ public class DispatchManager {
     private RoadNetworkAnalyzer network;
     private ResponseTimeMatrix responseMatrix;
     private final HashTable<String, DispatchRecord> dispatches = new HashTable<>();
+    /** Vehicles that crashed (RF-4): vehicle ID -> ID of the accident they wait for. They cannot move. */
+    private final HashTable<String, String> crashed = new HashTable<>();
 
     public DispatchManager(IncidentManager incidents, VehicleManager vehicles) {
         this.incidents = Objects.requireNonNull(incidents, "incidents");
@@ -91,6 +94,58 @@ public class DispatchManager {
         actionHistory.push(new OperatorAction(type, incidentId, vehicleId, incidents.getClock().getSeconds()));
     }
 
+    // ================================================================ crashed vehicles (RF-4)
+
+    /**
+     * A vehicle that caused a collision stays where it crashed until the accident is resolved: it is not
+     * suggested, it cannot be assigned and it does not advance on its route. Time O(1) average. Space O(1).
+     */
+    public void immobilize(String vehicleId, String accidentId) {
+        if (vehicleId != null && accidentId != null) {
+            crashed.put(vehicleId, accidentId);
+        }
+    }
+
+    /** @return the accident the vehicle is waiting for, or null if it can move. Time O(1) average. */
+    public String getBlockingAccident(String vehicleId) {
+        return vehicleId == null ? null : crashed.get(vehicleId);
+    }
+
+    /** @return whether the vehicle crashed and waits for its accident to be resolved. Time O(1) average. */
+    public boolean isImmobilized(String vehicleId) {
+        return getBlockingAccident(vehicleId) != null;
+    }
+
+    /**
+     * A crashed vehicle cannot leave its cell, but it can attend the accident it is standing on (it does
+     * not have to move), so the accident can always be resolved even if every ambulance crashed.
+     * Time O(1) average.
+     */
+    private boolean canAttendFromHere(Vehicle vehicle, Incident incident) {
+        String accident = getBlockingAccident(vehicle.getId());
+        return accident == null
+                || (accident.equals(incident.getId()) && vehicle.getPosition().equals(incident.getLocation()));
+    }
+
+    /**
+     * Frees the vehicles that were waiting for this accident.
+     * <p>Time: O(v) for v crashed vehicles. Space: O(v).</p>
+     *
+     * @return IDs of the freed vehicles (empty if none)
+     */
+    public LinkedList<String> release(String accidentId) {
+        LinkedList<String> freed = new LinkedList<>();
+        for (String vehicleId : crashed.keys()) {
+            if (crashed.get(vehicleId).equals(accidentId)) {
+                freed.addLast(vehicleId);
+            }
+        }
+        for (String vehicleId : freed) {
+            crashed.remove(vehicleId);
+        }
+        return freed;
+    }
+
     // ================================================================ suggestion (RF-7, CyED RF28)
 
     /**
@@ -123,7 +178,7 @@ public class DispatchManager {
     }
 
     private boolean isCandidate(Vehicle vehicle, Incident incident) {
-        return vehicle.getStatus() == VehicleStatus.AVAILABLE
+        return vehicle.getStatus() == VehicleStatus.AVAILABLE && canAttendFromHere(vehicle, incident)
                 && VehicleCompatibility.isCompatible(vehicle.getType(), incident.getType());
     }
 
@@ -168,7 +223,8 @@ public class DispatchManager {
      * @throws InvalidAssignmentException        if the incident is resolved, in progress or already has a vehicle
      * @throws VehicleNotAvailableException      if the vehicle is not AVAILABLE
      * @throws IncompatibleVehicleTypeException  if the vehicle type cannot attend the incident type
-     * @throws InvalidAssignmentException        also if, with road network, no route joins the vehicle and the incident
+     * @throws InvalidAssignmentException        also if, with road network, no route joins the vehicle and the incident,
+     *                                           or if the vehicle crashed and its accident is not resolved yet
      */
     public boolean assignVehicle(String vehicleId, String incidentId, boolean confirmed)
             throws VehicleNotFoundException, IncidentNotFoundException, InvalidAssignmentException,
@@ -186,6 +242,10 @@ public class DispatchManager {
         }
         if (vehicle.getStatus() != VehicleStatus.AVAILABLE) {
             throw new VehicleNotAvailableException(vehicleId);
+        }
+        if (!canAttendFromHere(vehicle, incident)) {
+            throw new InvalidAssignmentException("El vehículo " + vehicleId + " chocó y no se puede mover hasta que"
+                    + " se resuelva el accidente " + getBlockingAccident(vehicleId) + ".");
         }
         if (!VehicleCompatibility.isCompatible(vehicle.getType(), incident.getType())) {
             throw new IncompatibleVehicleTypeException("Un vehículo de tipo " + vehicle.getType()
@@ -322,4 +382,4 @@ public class DispatchManager {
     public int getActionCount() {
         return actionHistory.size();
     }
-}
+}

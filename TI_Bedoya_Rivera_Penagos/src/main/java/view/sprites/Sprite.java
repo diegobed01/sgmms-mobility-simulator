@@ -59,12 +59,40 @@ public abstract class Sprite {
     }
 
     /**
+     * Rectangle of the sprite when {@code slots} sprites share the cell (for example two vehicles that crashed):
+     * the cell is split in a small grid and this sprite takes the place {@code slot}, so none of them hides
+     * the others. With one slot it is the same as {@link #bounds(MapGeometry)}.
+     * <p>Time: O(1). Space: O(1).</p>
+     *
+     * @return {x, y, side} in pixels
+     */
+    public final double[] bounds(MapGeometry geometry, int slot, int slots) {
+        if (slots <= 1) {
+            return bounds(geometry);
+        }
+        int columns = (int) Math.ceil(Math.sqrt(slots));
+        double part = geometry.getCellSize() / columns;
+        double side = part * getScale();
+        double margin = (part - side) / 2;
+        return new double[]{geometry.cellX(position.getX()) + (slot % columns) * part + margin,
+                geometry.cellY(position.getY()) + (slot / columns) * part + margin, side};
+    }
+
+    /**
      * Draws the sprite (Template Method). Time: O(1). Space: O(1).
      *
      * @param sheet where the images are taken from; null draws only the fallback shapes
      */
     public final void draw(GraphicsContext gc, MapGeometry geometry, SpriteSheet sheet) {
-        double[] box = bounds(geometry);
+        draw(gc, geometry, sheet, 0, 1);
+    }
+
+    /**
+     * Draws the sprite in its place of a cell shared by {@code slots} sprites (see {@link #bounds(MapGeometry, int, int)}).
+     * Time: O(1). Space: O(1).
+     */
+    public final void draw(GraphicsContext gc, MapGeometry geometry, SpriteSheet sheet, int slot, int slots) {
+        double[] box = bounds(geometry, slot, slots);
         Image image = sheet == null ? null : sheet.getImage(getImageName());
         if (image != null) {
             gc.drawImage(image, box[0], box[1], box[2], box[2]);

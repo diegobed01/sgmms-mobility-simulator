@@ -8,6 +8,7 @@ import exceptions.InvalidIncidentException;
 import exceptions.InvalidMapException;
 import exceptions.InvalidStatusTransitionException;
 import model.structures.LinkedList;
+import model.structures.Queue;
 
 /**
  * The whole SGMMS model working together (system facade). It builds every component from one
@@ -75,8 +76,10 @@ public class SimulationSystem {
         this.dispatch = new DispatchManager(incidents, vehicles);
         dispatch.setEventQueue(events);
         dispatch.setRoadNetwork(network);
-        dispatch.setResolutionListener(resolved -> lastScore = scoreCalculator.calculateScore(
-                resolved, operator, dispatch.getDispatchRecord(resolved.getId())));
+        dispatch.setResolutionListener(resolved -> {
+            lastScore = scoreCalculator.calculateScore(resolved, operator, dispatch.getDispatchRecord(resolved.getId()));
+            clearCrash(resolved);
+        });
         this.corridors = new EmergencyCorridorService(network);
         this.mover = new VehicleMover(new RouteManager(map));
         this.accidentDetector = new AccidentDetector(map, ZONE_VEHICLE_LIMIT, network);
@@ -103,6 +106,7 @@ public class SimulationSystem {
             system.incidents.restoreIncident(incident);
         }
         system.incidents.advanceNextIdNumber(state.getNextIdCounter());
+        system.restoreCrashes();
         system.operator.addScore(state.getScore());
         system.history.recordAction(new OperatorAction(ActionType.MOVEMENT,
                 "Simulación recuperada en el segundo " + state.getCycle()));
@@ -215,7 +219,8 @@ public class SimulationSystem {
      * same second), cause an accident at once, in the same second of the simulation. Only a vehicle that
      * moved can cause it, and a vehicle that just reached its own incident does not (it is attending the
      * scene, not crashing). One accident per cell: if there is already an active accident there, nothing
-     * new is registered.
+     * new is registered and the vehicles wait for that one. The crashed vehicles cannot move or be assigned
+     * until the accident is resolved.
      * <p>Time: O(v^2) for v vehicles. Space: O(v^2) for the pairs already crashed.</p>
      */
     private void registerCollisions(Vehicle[] fleet, Position[] before, boolean[] arrived) {
@@ -243,25 +248,135 @@ public class SimulationSystem {
         }
     }
 
+    /**
+     * Registers the accident of a collision and leaves both vehicles stopped where they crashed until it is
+     * resolved. If the cell already has an active accident, the two vehicles wait for that one.
+     */
     private void collide(Vehicle first, Vehicle second, Position cell) {
-        if (hasActiveAccidentAt(cell)) {
+        Incident accident = activeAccidentAt(cell);
+        if (accident == null) {
+            try {
+                accident = incidents.registerIncident(IncidentType.ACCIDENT, cell, Severity.HIGH,
+                        COLLISION_PREFIX + first.getId() + " y " + second.getId() + COLLISION_MIDDLE + cell);
+                collisionAccidents.addLast(accident);
+            } catch (InvalidIncidentException e) {
+                return; // a cell that cannot hold an incident is skipped
+            }
+        }
+        dispatch.immobilize(first.getId(), accident.getId());
+        dispatch.immobilize(second.getId(), accident.getId());
+    }
+
+    private static final String COLLISION_PREFIX = "Colisión: ";
+    private static final String COLLISION_MIDDLE = " chocaron en ";
+
+    private boolean hasActiveAccidentAt(Position position) {
+        return activeAccidentAt(position) != null;
+    }
+
+    private Incident activeAccidentAt(Position position) {
+        for (Incident incident : incidents.getActiveIncidents()) {
+            if (incident.getType() == IncidentType.ACCIDENT && incident.getLocation().equals(position)) {
+                return incident;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * When an accident is resolved, the vehicles that crashed there can move again. The ones still standing
+     * on the accident cell are moved to the closest free road cells next to it, so the road is clear; a
+     * vehicle that was going to an incident plans its route again from there. No vehicle is removed.
+     * <p>Time: O(c·(W·H + v)) for c crashed vehicles on a W x H map, plus O(c·(V + E) log V) to replan.
+     * Space: O(W·H) for the search.</p>
+     */
+    private void clearCrash(Incident accident) {
+        LinkedList<String> freed = dispatch.release(accident.getId());
+        if (freed.isEmpty()) {
             return;
         }
-        try {
-            collisionAccidents.addLast(incidents.registerIncident(IncidentType.ACCIDENT, cell, Severity.HIGH,
-                    "Colisión: " + first.getId() + " y " + second.getId() + " chocaron en " + cell));
-        } catch (InvalidIncidentException e) {
-            // a cell that cannot hold an incident is skipped
+        for (String vehicleId : freed) {
+            Vehicle vehicle = vehicles.findVehicleById(vehicleId);
+            if (vehicle.getPosition().equals(accident.getLocation())
+                    && vehicle.getStatus() != VehicleStatus.ATTENDING) {
+                Position free = closestFreeRoad(accident.getLocation());
+                if (free != null) {
+                    vehicle.setPosition(free);
+                }
+            }
+            if (isEnRoute(vehicle)) {
+                replan(vehicle);
+            }
+        }
+        network.updateCongestion(vehicles.getAllVehicles());
+    }
+
+    /**
+     * Closest road cell to {@code from} without vehicles or active incidents, searching outwards along the
+     * roads with BFS (the four cells next to the accident first).
+     * <p>Time: O(W·H·(v + i)). Space: O(W·H).</p>
+     *
+     * @return the cell, or null if every reachable road cell is taken
+     */
+    private Position closestFreeRoad(Position from) {
+        boolean[][] seen = new boolean[map.getHeight()][map.getWidth()];
+        Queue<Position> pending = new Queue<>();
+        pending.enqueue(from);
+        seen[from.getY()][from.getX()] = true;
+        int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+        while (!pending.isEmpty()) {
+            Position cell = pending.dequeue();
+            if (!cell.equals(from) && isFree(cell)) {
+                return cell;
+            }
+            for (int[] step : steps) {
+                Position next = new Position(cell.getX() + step[0], cell.getY() + step[1]);
+                if (map.isInside(next) && !seen[next.getY()][next.getX()] && network.isDrivable(next)) {
+                    seen[next.getY()][next.getX()] = true;
+                    pending.enqueue(next);
+                }
+            }
+        }
+        return null;
+    }
+
+    private boolean isFree(Position cell) {
+        for (Vehicle vehicle : vehicles.getAllVehicles()) {
+            if (cell.equals(vehicle.getPosition())) {
+                return false;
+            }
+        }
+        for (Incident incident : incidents.getActiveIncidents()) {
+            if (cell.equals(incident.getLocation())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * After loading a saved game the crashed vehicles wait again for their accident: the description of a
+     * collision says which two vehicles caused it ("Colisión: A y B chocaron en (x, y)"). Time O(i). Space O(1).
+     */
+    private void restoreCrashes() {
+        for (Incident incident : incidents.getActiveIncidents()) {
+            String text = incident.getDescription();
+            if (incident.getType() != IncidentType.ACCIDENT || text == null || !text.startsWith(COLLISION_PREFIX)
+                    || !text.contains(COLLISION_MIDDLE)) {
+                continue;
+            }
+            String[] pair = text.substring(COLLISION_PREFIX.length(), text.indexOf(COLLISION_MIDDLE)).split(" y ");
+            for (String vehicleId : pair) {
+                if (pair.length == 2 && vehicles.existsVehicle(vehicleId)) {
+                    dispatch.immobilize(vehicleId, incident.getId());
+                }
+            }
         }
     }
 
-    private boolean hasActiveAccidentAt(Position position) {
-        for (Incident incident : incidents.getActiveIncidents()) {
-            if (incident.getType() == IncidentType.ACCIDENT && incident.getLocation().equals(position)) {
-                return true;
-            }
-        }
-        return false;
+    /** @return the accident the vehicle is waiting for after crashing, or null if it can move (RF-4). */
+    public synchronized String getBlockingAccident(String vehicleId) {
+        return dispatch.getBlockingAccident(vehicleId);
     }
 
     private static Severity severityOf(AccidentCriterion criterion) {
@@ -293,7 +408,8 @@ public class SimulationSystem {
     /**
      * One simulation second: the clock advances, every EN_ROUTE vehicle moves one cell along its
      * planned route and, when it reaches the incident, the attention starts. Two vehicles that meet in the
-     * same cell or cross each other cause an accident right away (RF-4). Then the congestion of the roads is
+     * same cell or cross each other cause an accident right away (RF-4) and stay stopped there until it is
+     * resolved. Then the congestion of the roads is
      * recalculated from the new positions (RF29).
      * <p>Time: best O(v + E) when no vehicle is moving (only the congestion is recalculated); average
      * O(v·L + E) with L the length of the routes (each moving vehicle finds its next cell); worst
@@ -317,7 +433,9 @@ public class SimulationSystem {
             if (vehicle.getStatus() != VehicleStatus.EN_ROUTE || vehicle.getPlannedRoute() == null) {
                 continue;
             }
-            Position position = mover.stepOneCell(vehicle, vehicle.getPlannedRoute());
+            Position position = dispatch.isImmobilized(vehicle.getId())
+                    ? vehicle.getPosition() // a vehicle that crashed waits until its accident is resolved
+                    : mover.stepOneCell(vehicle, vehicle.getPlannedRoute());
             Incident target = incidents.findIncidentById(vehicle.getAssignedIncidentId());
             if (position.equals(target.getLocation())) {
                 arrived[i] = true;
