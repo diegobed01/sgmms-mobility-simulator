@@ -39,6 +39,7 @@ public class MapRenderer {
     private static final Color BACKGROUND = Color.web("#f1f3f4");
     private static final Color GRID_LINE = Color.web("#ffffff", 0.35);
     private static final Color CORRIDOR = Color.web("#00c853", 0.85);
+    private static final Color BLOCKED = Color.web("#d50000");
     private static final Color ROUTE = Color.web("#1a237e", 0.8);
     private static final Color MARK_TEXT = Color.WHITE;
 
@@ -243,6 +244,7 @@ public class MapRenderer {
         drawCells(gc, map, geometry, sheet);
         drawGrid(gc, map, geometry);
         drawCorridors(gc, map, geometry, snapshot.getCorridors());
+        drawBlockedRoads(gc, map, geometry, snapshot.getBlockedRoads());
         drawPlannedRoutes(gc, map, geometry, snapshot.getVehicles());
         drawIncidents(gc, map, geometry, snapshot.getIncidents());
         drawVehicles(gc, map, geometry, sheet, snapshot.getVehicles());
@@ -288,6 +290,34 @@ public class MapRenderer {
                 gc.strokeLine(centerX(geometry, road.getFrom()), centerY(geometry, road.getFrom()),
                         centerX(geometry, road.getTo()), centerY(geometry, road.getTo()));
             }
+        }
+    }
+
+    /**
+     * Blocked roads (CyED RF31): a thick red line between the two cells with a red "X" in the middle,
+     * so the operator sees where the vehicles can no longer pass.
+     */
+    private void drawBlockedRoads(GraphicsContext gc, CityMap map, MapGeometry geometry, LinkedList<Road> blocked) {
+        double size = geometry.getCellSize();
+        for (Road road : blocked) {
+            if (road == null || !map.isInside(road.getFrom()) || !map.isInside(road.getTo())) {
+                continue;
+            }
+            double x1 = centerX(geometry, road.getFrom());
+            double y1 = centerY(geometry, road.getFrom());
+            double x2 = centerX(geometry, road.getTo());
+            double y2 = centerY(geometry, road.getTo());
+            gc.setStroke(BLOCKED);
+            gc.setLineWidth(Math.max(3, size * 0.16));
+            gc.strokeLine(x1, y1, x2, y2);
+            double mx = (x1 + x2) / 2;
+            double my = (y1 + y2) / 2;
+            double r = Math.max(5, size * 0.22);
+            gc.setFill(Color.WHITE);
+            gc.fillOval(mx - r * 1.2, my - r * 1.2, r * 2.4, r * 2.4);
+            gc.setLineWidth(Math.max(2, size * 0.09));
+            gc.strokeLine(mx - r, my - r, mx + r, my + r);
+            gc.strokeLine(mx - r, my + r, mx + r, my - r);
         }
     }
 

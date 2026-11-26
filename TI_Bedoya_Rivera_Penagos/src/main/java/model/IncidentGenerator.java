@@ -8,8 +8,8 @@ import model.structures.LinkedList;
 import java.util.Random;
 
 /**
- * Generates incidents during the simulation: robberies and fires at random (by cell type probability)
- * and accidents from the AccidentDetector. Only walkable cells are candidates (N8): the probability
+ * Generates incidents during the simulation: robberies, fires and traffic accidents at random (by cell
+ * type probability) and accidents from the AccidentDetector (collisions and congestion of the vehicles). Only walkable cells are candidates (N8): the probability
  * configured for OBSTACLE is ignored.
  */
 public class IncidentGenerator {
@@ -17,6 +17,8 @@ public class IncidentGenerator {
     private final CityMap map;
     private final HashTable<CellType, Double> robberyProbabilities;
     private final HashTable<CellType, Double> fireProbabilities;
+    /** Traffic accidents per cell type (roads); empty with the older constructors. */
+    private final HashTable<CellType, Double> accidentProbabilities;
     private final int zoneLimit;
     private final Random random;
     private final IncidentManager manager;
@@ -38,9 +40,22 @@ public class IncidentGenerator {
         this(map, robberyProbabilities, fireProbabilities, zoneLimit, random, new IncidentManager(map));
     }
 
-    /** Full constructor: shares an existing IncidentManager with the rest of the system. */
+    /** Shares an existing IncidentManager with the rest of the system; no random traffic accidents. */
     public IncidentGenerator(CityMap map, HashTable<CellType, Double> robberyProbabilities,
                              HashTable<CellType, Double> fireProbabilities, int zoneLimit, Random random,
+                             IncidentManager manager) throws InvalidIncidentException {
+        this(map, robberyProbabilities, fireProbabilities, new HashTable<CellType, Double>(), zoneLimit, random, manager);
+    }
+
+    /**
+     * Full constructor: also generates traffic accidents with the given probability per cell type
+     * (normally ROAD and MAIN_ROAD), so ambulances have work even when no vehicles collide.
+     *
+     * @throws InvalidIncidentException if a table is null or a probability is outside [0, 1]
+     */
+    public IncidentGenerator(CityMap map, HashTable<CellType, Double> robberyProbabilities,
+                             HashTable<CellType, Double> fireProbabilities,
+                             HashTable<CellType, Double> accidentProbabilities, int zoneLimit, Random random,
                              IncidentManager manager) throws InvalidIncidentException {
         if (map == null || random == null || manager == null) {
             throw new InvalidIncidentException("El mapa, el generador aleatorio y el gestor de incidentes son obligatorios.");
@@ -50,6 +65,8 @@ public class IncidentGenerator {
         }
         validateProbabilities(robberyProbabilities, "robo");
         validateProbabilities(fireProbabilities, "incendio");
+        validateProbabilities(accidentProbabilities, "accidente");
+        this.accidentProbabilities = accidentProbabilities;
         this.map = map;
         this.robberyProbabilities = robberyProbabilities;
         this.fireProbabilities = fireProbabilities;
@@ -110,6 +127,11 @@ public class IncidentGenerator {
                 if (random.nextDouble() < probabilityOf(fireProbabilities, cellType)) {
                     generated.addLast(createIncident(IncidentType.FIRE, position, randomSeverity(),
                             "Incendio generado automáticamente en " + position + " (ciclo " + cycle + ")"));
+                }
+                double accident = probabilityOf(accidentProbabilities, cellType);
+                if (accident > 0 && random.nextDouble() < accident) { // no draw without accidents: same sequence as before
+                    generated.addLast(createIncident(IncidentType.ACCIDENT, position, randomSeverity(),
+                            "Accidente de tránsito en " + position + " (ciclo " + cycle + ")"));
                 }
             }
         }
