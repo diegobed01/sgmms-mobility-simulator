@@ -32,14 +32,15 @@ class ScoreCalculatorTest {
     // ---------- Helpers ----------
 
     private Operator newOperator(int score) {
-        Operator operator = new Operator(new Position(0, 0));
-        operator.setScore(score);
+        CityMap map = new CityMap(new int[][]{{0}});
+        Operator operator = new Operator(map, new Position(0, 0));
+        operator.addScore(score);
         return operator;
     }
 
     private Incident newIncident(String id, Severity severity, IncidentStatus status, int generationTime, int resolutionTime) {
-        Incident incident = new Incident(id, IncidentType.ROBBERY, new Position(1, 1), severity, "Test incident " + id);
-        incident.setGenerationTime(generationTime);
+        Incident incident = new Incident(id, IncidentType.ROBBERY, new Position(1, 1), severity,
+                "Test incident " + id, generationTime, java.time.LocalDateTime.now());
         incident.setResolutionTime(resolutionTime);
         incident.setStatus(status);
         return incident;

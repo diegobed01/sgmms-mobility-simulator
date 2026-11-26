@@ -99,7 +99,7 @@ class SimulationControllerTest {
     }
 
     @Test
-    void sendOrder_pauseWhileStopped_isRejected() {
+    void sendOrder_pauseWhileStopped_isRejected() throws Exception {
         // Arrange: simulation STOPPED
         controller = new SimulationController(INTERVAL_MS);
 

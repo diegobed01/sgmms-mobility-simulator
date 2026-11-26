@@ -10,6 +10,7 @@ import model.structures.HashTable;
 import model.structures.LinkedList;
 import model.structures.PriorityQueue;
 import model.structures.Queue;
+import model.structures.TreeNodeInfo;
 
 import java.time.LocalDateTime;
 
@@ -51,9 +52,6 @@ public class IncidentManager implements IncidentLookup {
     /** Manager associated with a map: locations must be inside the map and walkable. */
     public IncidentManager(CityMap map) {
         this(map, new SimulationClock(), null);
-    }
-    public Incident updateIncident(String id, IncidentStatus newStatus, String vehicleId, Integer resolutionTime) {
-        throw new UnsupportedOperationException("Not implemented yet");
     }
 
     public IncidentManager(CityMap map, SimulationClock clock, VehicleLookup vehicleLookup) {
@@ -115,8 +113,49 @@ public class IncidentManager implements IncidentLookup {
         attentionQueue.insert(incident);
         dispatchQueue.enqueue(incident);
         incidentsById.put(id, incident);
-        publish(EventType.INCIDENT_CREATED, incident.toString());
+        publish(EventType.INCIDENT_GENERATED, incident.toString());
         return incident;
+    }
+
+    /**
+     * Puts back an incident recovered from a saved simulation (RF-16), with its ID, state, vehicle and
+     * times. A PENDING incident without vehicle goes back to the dispatch queue; a resolved one is only
+     * kept in the hash table. The ID counter moves past its number so new IDs are never repeated.
+     * <p>Time: O(log n) average (tree and heap insertion). Space: O(1).</p>
+     *
+     * @throws InvalidIncidentException if the incident is null or its ID is already registered
+     */
+    public synchronized void restoreIncident(Incident incident) throws InvalidIncidentException {
+        if (incident == null) {
+            throw new InvalidIncidentException("No se puede recuperar un incidente nulo.");
+        }
+        if (incidentsById.containsKey(incident.getId())) {
+            throw new InvalidIncidentException("El incidente " + incident.getId() + " ya está registrado.");
+        }
+        incidentsById.put(incident.getId(), incident);
+        if (incident.getStatus() != IncidentStatus.RESOLVED) {
+            activeTree.insert(incident);
+            attentionQueue.insert(incident);
+            if (incident.getStatus() == IncidentStatus.PENDING && incident.getAssignedVehicleId() == null) {
+                dispatchQueue.enqueue(incident);
+            }
+        }
+        try {
+            int number = Integer.parseInt(incident.getId().substring(incident.getId().indexOf('-') + 1));
+            nextIdNumber = Math.max(nextIdNumber, number + 1);
+        } catch (NumberFormatException | StringIndexOutOfBoundsException e) {
+            // an ID without number does not move the counter
+        }
+    }
+
+    /** @return the number that the next registered incident will use (INC-n). */
+    public synchronized int getNextIdNumber() {
+        return nextIdNumber;
+    }
+
+    /** Moves the ID counter forward (never back), to continue a saved simulation. */
+    public synchronized void advanceNextIdNumber(int next) {
+        nextIdNumber = Math.max(nextIdNumber, next);
     }
 
     /**
@@ -197,9 +236,13 @@ public class IncidentManager implements IncidentLookup {
             dispatchQueue.remove(incident); // it no longer waits for a vehicle (RF23)
         }
         if (changesStatus) {
-            incident.setStatus(newStatus);
+            // The resolution time is written before the status: a thread that reads the incidents
+            // outside this lock (the statistics screen) never sees RESOLVED without its time.
             if (newStatus == IncidentStatus.RESOLVED) {
                 incident.setResolutionTime(resolutionTime);
+            }
+            incident.setStatus(newStatus);
+            if (newStatus == IncidentStatus.RESOLVED) {
                 // Atomic removal from the active structures; the hash table keeps it (history).
                 activeTree.remove(incident);
                 removeFromAttentionQueue(incident);
@@ -269,6 +312,23 @@ public class IncidentManager implements IncidentLookup {
             throw new EmptyStructureException("No hay incidentes activos.");
         }
         return activeTree.toListDescending();
+    }
+
+    /**
+     * Picture of the priority BST for the "Árbol binario" screen: one entry per active incident with
+     * its column (in-order) and depth. It is taken inside the lock, so the generator and resolver threads
+     * cannot change the tree while it is being read; the view only receives this copy (MVC).
+     * <p>Time: O(n). Space: O(n).</p>
+     *
+     * @return the layout of the tree; an empty list when there are no active incidents
+     */
+    public synchronized LinkedList<TreeNodeInfo<Incident>> getPriorityTreeLayout() {
+        return activeTree.layout();
+    }
+
+    /** @return number of levels of the priority BST (0 when empty). Time O(n). */
+    public synchronized int getPriorityTreeHeight() {
+        return activeTree.height();
     }
 
     // ================================================================ dispatch queue (RF23)
@@ -345,6 +405,16 @@ public class IncidentManager implements IncidentLookup {
      */
     public synchronized LinkedList<Incident> getActiveIncidents() {
         return activeTree.toListDescending();
+    }
+
+    /**
+     * Returns every incident registered so far, active AND resolved, for the statistics screen.
+     * The hash table keeps the resolved incidents as history, so they are read from it.
+     * It runs inside the lock, so the copy is consistent even while the simulation threads work.
+     * <p>Time: O(n + m) for n incidents and m buckets. Space: O(n).</p>
+     */
+    public synchronized LinkedList<Incident> getAllIncidents() {
+        return incidentsById.values();
     }
 
 }

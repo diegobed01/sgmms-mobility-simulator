@@ -1,7 +1,7 @@
 package exceptions;
 
 /** Thrown when an incident ID does not correspond to any registered incident. */
-public class IncidentNotFoundException extends RuntimeException {
+public class IncidentNotFoundException extends SGMMSException {
     private static final long serialVersionUID = 1L;
 
     public IncidentNotFoundException(String incidentId) {

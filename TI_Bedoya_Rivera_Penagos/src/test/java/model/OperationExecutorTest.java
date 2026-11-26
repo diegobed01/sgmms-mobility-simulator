@@ -90,4 +90,46 @@ class OperationExecutorTest {
         assertTrue(result.isSuccess());
         assertEquals(1, incidentManager.getActiveIncidents().size());
     }
+
+    @Test
+    void execute_validOperation_returnsSuccessWithConfirmation() {
+        // Act
+        OperationResult result = executor.execute("registrar incidente", () ->
+                incidentManager.registerIncident(IncidentType.ROBBERY, new Position(0, 0), Severity.LOW, "Robo"));
+
+        // Assert
+        assertTrue(result.isSuccess());
+        assertEquals("Registrar incidente completada.", result.getMessage());
+    }
+
+    @Test
+    void execute_domainError_showsTheMessageChosenByTheErrorHandler() {
+        // Arrange: a handler that answers a fixed text, to check the executor delegates on it
+        ErrorHandler handler = new ErrorHandler() {
+            @Override
+            public String getUserMessage(Exception exception) {
+                return "Mensaje claro para el operador";
+            }
+        };
+        OperationExecutor withHandler = new OperationExecutor(handler);
+
+        // Act
+        OperationResult result = withHandler.execute("mover", () -> {
+            throw new InvalidMovementException("Movement outside the map");
+        });
+
+        // Assert
+        assertFalse(result.isSuccess());
+        assertEquals("Mensaje claro para el operador", result.getMessage());
+    }
+
+    @Test
+    void execute_nullOperation_failsWithGeneralMessage() {
+        // Act
+        OperationResult result = executor.execute("nada", null);
+
+        // Assert
+        assertFalse(result.isSuccess());
+        assertEquals(ErrorHandler.GENERAL_ERROR_MESSAGE, result.getMessage());
+    }
 }

@@ -147,6 +147,61 @@ public class BinarySearchTree<T> implements Serializable {
         fillDescending(node.left, out);
     }
 
+    /**
+     * Height of the tree counted in levels: 0 when empty, 1 with only the root.
+     * <p>Time O(n): it visits every node. Space O(h) for the recursion.</p>
+     */
+    public int height() {
+        return height(root);
+    }
+
+    private int height(Node<T> node) {
+        if (node == null) {
+            return 0;
+        }
+        return 1 + Math.max(height(node.left), height(node.right));
+    }
+
+    /**
+     * Describes where every node is, so a view can draw the tree without touching its nodes (MVC).
+     * The column of a node is its index in the in-order traversal (so the left subtree is always drawn
+     * to the left of its parent) and its depth is its distance to the root.
+     * <p>The root is always the first element; the order of the others is not relevant for drawing.</p>
+     * <p>Time O(n): a single in-order traversal. Space O(n) for the result and O(h) for the recursion.</p>
+     *
+     * @return one {@link TreeNodeInfo} per element; an empty list if the tree is empty
+     */
+    public LinkedList<TreeNodeInfo<T>> layout() {
+        LinkedList<TreeNodeInfo<T>> result = new LinkedList<>();
+        if (root == null) {
+            return result;
+        }
+        int[] nextColumn = {0};
+        int rootColumn = placeChildren(root, 0, nextColumn, result);
+        result.addFirst(new TreeNodeInfo<>(root.value, rootColumn, 0, -1, -1));
+        return result;
+    }
+
+    /**
+     * Gives a column to every node of the subtree (in-order) and adds the info of the CHILDREN of
+     * {@code node}; the info of {@code node} itself is added by its parent, who is the one that knows
+     * the parent column.
+     *
+     * @return the column given to {@code node}
+     */
+    private int placeChildren(Node<T> node, int depth, int[] nextColumn, LinkedList<TreeNodeInfo<T>> out) {
+        int leftColumn = node.left == null ? -1 : placeChildren(node.left, depth + 1, nextColumn, out);
+        int column = nextColumn[0]++;
+        int rightColumn = node.right == null ? -1 : placeChildren(node.right, depth + 1, nextColumn, out);
+        if (node.left != null) {
+            out.addLast(new TreeNodeInfo<>(node.left.value, leftColumn, depth + 1, column, depth));
+        }
+        if (node.right != null) {
+            out.addLast(new TreeNodeInfo<>(node.right.value, rightColumn, depth + 1, column, depth));
+        }
+        return column;
+    }
+
     public int size() {
         return size;
     }

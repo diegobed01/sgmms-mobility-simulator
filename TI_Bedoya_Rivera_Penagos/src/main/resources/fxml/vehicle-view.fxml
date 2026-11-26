@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.ComboBox?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Separator?>
+<?import javafx.scene.control.TableColumn?>
+<?import javafx.scene.control.TableView?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- Pantalla "Vehículos" (APO II, Entrega 3): registro, consulta y filtro de vehículos de atención. -->
+<BorderPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="controller.VehicleController"
+            prefWidth="1000" prefHeight="620">
+    <padding>
+        <Insets top="16" right="16" bottom="16" left="16"/>
+    </padding>
+    <top>
+        <VBox spacing="8">
+            <padding>
+                <Insets bottom="8"/>
+            </padding>
+            <Label text="Gestión de vehículos de atención" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
+            <Label fx:id="summaryLabel" text=""/>
+            <HBox spacing="8">
+                <Label text="Tipo:" style="-fx-padding: 4 0 0 0;"/>
+                <ComboBox fx:id="typeFilter" prefWidth="180" promptText="Todos"/>
+                <Label text="Estado:" style="-fx-padding: 4 0 0 0;"/>
+                <ComboBox fx:id="statusFilter" prefWidth="180" promptText="Todos"/>
+                <Button text="Quitar filtros" onAction="#onClearFilters"/>
+            </HBox>
+        </VBox>
+    </top>
+    <center>
+        <TableView fx:id="vehicleTable">
+            <placeholder>
+                <Label text="No hay vehículos con estos filtros"/>
+            </placeholder>
+            <columns>
+                <TableColumn fx:id="idColumn" text="ID" prefWidth="110"/>
+                <TableColumn fx:id="typeColumn" text="Tipo" prefWidth="170"/>
+                <TableColumn fx:id="statusColumn" text="Estado" prefWidth="140"/>
+                <TableColumn fx:id="positionColumn" text="Ubicación" prefWidth="100"/>
+                <TableColumn fx:id="incidentColumn" text="Incidente asignado" prefWidth="160"/>
+            </columns>
+        </TableView>
+    </center>
+    <right>
+        <VBox spacing="8" prefWidth="250">
+            <padding>
+                <Insets left="16"/>
+            </padding>
+            <Label text="Registrar vehículo" style="-fx-font-weight: bold;"/>
+            <TextField fx:id="idField" promptText="ID, ej: V-01"/>
+            <ComboBox fx:id="typeBox" maxWidth="Infinity"/>
+            <HBox spacing="8">
+                <TextField fx:id="xField" promptText="x" prefWidth="60"/>
+                <TextField fx:id="yField" promptText="y" prefWidth="60"/>
+            </HBox>
+            <Button text="Registrar" onAction="#onRegister" maxWidth="Infinity"/>
+            <Separator/>
+            <Label text="Consultar por ID" style="-fx-font-weight: bold;"/>
+            <HBox spacing="8">
+                <TextField fx:id="searchField" promptText="ID" HBox.hgrow="ALWAYS"/>
+                <Button text="Buscar" onAction="#onSearch" minWidth="70"/>
+            </HBox>
+            <Label fx:id="detailLabel" text="" wrapText="true"/>
+            <Separator/>
+            <Button text="Fuera de servicio / Disponible" onAction="#onToggleService" maxWidth="Infinity"/>
+            <Label text="Cambia el estado del vehículo seleccionado en la tabla." wrapText="true"/>
+        </VBox>
+    </right>
+    <bottom>
+        <Label fx:id="messageLabel" text="" wrapText="true">
+            <padding>
+                <Insets top="8"/>
+            </padding>
+        </Label>
+    </bottom>
+</BorderPane>

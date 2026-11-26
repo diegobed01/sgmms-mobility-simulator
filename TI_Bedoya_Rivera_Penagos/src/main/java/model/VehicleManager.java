@@ -9,9 +9,15 @@ import model.structures.LinkedList;
 
 /**
  * Registers and queries the attention vehicles (RF-6) and controls their life cycle:
- * AVAILABLE -> EN_ROUTE -> ATTENDING -> AVAILABLE, plus AVAILABLE <-> OUT_OF_SERVICE.
+ * AVAILABLE -&gt; EN_ROUTE -&gt; ATTENDING -&gt; AVAILABLE, plus AVAILABLE &lt;-&gt; OUT_OF_SERVICE.
  * Vehicles are stored in a hash table keyed by ID. It implements {@link VehicleLookup} so the
  * IncidentManager can check that a vehicle exists.
+ * <p>
+ * Concurrency: the vehicles are a shared resource between the simulation threads (dispatch, movement)
+ * and the "Vehículos" screen, so the public methods are {@code synchronized}. The only call to another
+ * manager (the incident status in {@link #changeVehicleStatus}) is made outside the lock to avoid a
+ * deadlock with IncidentManager.
+ * </p>
  */
 public class VehicleManager implements VehicleLookup {
 
@@ -44,7 +50,7 @@ public class VehicleManager implements VehicleLookup {
      * @throws InvalidVehicleException if the ID is null/empty or repeated, the type is null,
      *                                 or the location is outside the map or on an obstacle
      */
-    public Vehicle registerVehicle(String id, VehicleType type, Position location) throws InvalidVehicleException {
+    public synchronized Vehicle registerVehicle(String id, VehicleType type, Position location) throws InvalidVehicleException {
         if (id == null || id.trim().isEmpty()) {
             throw new InvalidVehicleException("El ID del vehículo no puede ser nulo ni vacío.");
         }
@@ -67,12 +73,26 @@ public class VehicleManager implements VehicleLookup {
     }
 
     /**
+     * Puts back a vehicle recovered from a saved simulation (RF-16) with its position, state, incident
+     * and planned route. If a vehicle with the same ID exists (the one of the JSON file), it is replaced.
+     * <p>Time: O(1) average. Space: O(1).</p>
+     *
+     * @throws InvalidVehicleException if the vehicle or its ID is null
+     */
+    public synchronized void restoreVehicle(Vehicle vehicle) throws InvalidVehicleException {
+        if (vehicle == null || vehicle.getId() == null) {
+            throw new InvalidVehicleException("No se puede recuperar un vehículo nulo o sin ID.");
+        }
+        vehicles.put(vehicle.getId(), vehicle);
+    }
+
+    /**
      * Finds a vehicle by ID.
      * <p>Time: best O(1), average O(1), worst O(n). Space: O(1).</p>
      *
      * @throws VehicleNotFoundException if the ID is null, empty or does not exist
      */
-    public Vehicle findVehicleById(String id) throws VehicleNotFoundException {
+    public synchronized Vehicle findVehicleById(String id) throws VehicleNotFoundException {
         if (id == null || id.isEmpty()) {
             throw new VehicleNotFoundException(id);
         }
@@ -87,12 +107,12 @@ public class VehicleManager implements VehicleLookup {
      * Returns every registered vehicle (in no particular order). Never returns null.
      * <p>Time: O(n + m) with m buckets. Space: O(n).</p>
      */
-    public LinkedList<Vehicle> getAllVehicles() {
+    public synchronized LinkedList<Vehicle> getAllVehicles() {
         return vehicles.values();
     }
 
     @Override
-    public boolean existsVehicle(String vehicleId) {
+    public synchronized boolean existsVehicle(String vehicleId) {
         return vehicleId != null && !vehicleId.isEmpty() && vehicles.containsKey(vehicleId);
     }
 
@@ -112,6 +132,22 @@ public class VehicleManager implements VehicleLookup {
      * @throws InvalidStatusTransitionException if the transition is not allowed
      */
     public Vehicle changeVehicleStatus(String id, VehicleStatus newStatus, String incidentId)
+            throws VehicleNotFoundException, IncidentNotFoundException, InvalidStatusTransitionException {
+        // The incident is asked BEFORE taking this lock. IncidentManager calls existsVehicle() while it
+        // holds its own lock, so taking both locks here in the opposite order could cause a deadlock.
+        IncidentStatus incidentStatus = null;
+        if (newStatus == VehicleStatus.EN_ROUTE && incidentLookup != null
+                && incidentId != null && !incidentId.isEmpty()) {
+            incidentStatus = incidentLookup.statusOf(incidentId);
+        }
+        synchronized (this) {
+            return applyStatusChange(id, newStatus, incidentId, incidentStatus);
+        }
+    }
+
+    /** Body of {@link #changeVehicleStatus}; it always runs while holding the lock of this manager. */
+    private Vehicle applyStatusChange(String id, VehicleStatus newStatus, String incidentId,
+                                     IncidentStatus incidentStatus)
             throws VehicleNotFoundException, IncidentNotFoundException, InvalidStatusTransitionException {
         Vehicle vehicle = findVehicleById(id);
         VehicleStatus current = vehicle.getStatus();
@@ -134,11 +170,10 @@ public class VehicleManager implements VehicleLookup {
                 throw new InvalidStatusTransitionException("Para enviar el vehículo " + id + " se requiere un incidente.");
             }
             if (incidentLookup != null) {
-                IncidentStatus status = incidentLookup.statusOf(incidentId);
-                if (status == null) {
+                if (incidentStatus == null) {
                     throw new IncidentNotFoundException(incidentId);
                 }
-                if (status == IncidentStatus.RESOLVED) {
+                if (incidentStatus == IncidentStatus.RESOLVED) {
                     throw new InvalidStatusTransitionException("El incidente " + incidentId + " ya está resuelto.");
                 }
             }
@@ -154,5 +189,57 @@ public class VehicleManager implements VehicleLookup {
         vehicle.setStatus(newStatus);
         vehicle.setAssignedIncidentId(incidentAfter);
         return vehicle;
+    }
+
+    /**
+     * Query of the "Vehículos" screen: the vehicles of a type and/or a state, sorted by ID.
+     * A null filter means "any". The result is a new list, so the caller can walk it while the
+     * simulation threads keep changing the vehicles.
+     * <p>Sorting: each vehicle is inserted in its place (insertion sort on the own linked list).
+     * Time: O(n + m) to read the table plus O(k^2) to sort the k matching vehicles in the worst case,
+     * fine for the dozens of vehicles of the city. Space: O(k).</p>
+     *
+     * @param type   type to keep, or null for every type
+     * @param status state to keep, or null for every state
+     */
+    public synchronized LinkedList<Vehicle> findVehicles(VehicleType type, VehicleStatus status) {
+        LinkedList<Vehicle> sorted = new LinkedList<>();
+        for (Vehicle vehicle : vehicles.values()) {
+            if ((type == null || vehicle.getType() == type) && (status == null || vehicle.getStatus() == status)) {
+                insertSortedById(sorted, vehicle);
+            }
+        }
+        return sorted;
+    }
+
+    /** Inserts the vehicle keeping the list ordered by ID. Time O(k). */
+    private static void insertSortedById(LinkedList<Vehicle> sorted, Vehicle vehicle) {
+        LinkedList<Vehicle> rebuilt = new LinkedList<>();
+        boolean placed = false;
+        while (!sorted.isEmpty()) {
+            Vehicle current = sorted.removeFirst();
+            if (!placed && vehicle.getId().compareTo(current.getId()) < 0) {
+                rebuilt.addLast(vehicle);
+                placed = true;
+            }
+            rebuilt.addLast(current);
+        }
+        if (!placed) {
+            rebuilt.addLast(vehicle);
+        }
+        for (Vehicle v : rebuilt) {
+            sorted.addLast(v);
+        }
+    }
+
+    /** @return how many vehicles are in that state. Time O(n + m). */
+    public synchronized int countByStatus(VehicleStatus status) {
+        int count = 0;
+        for (Vehicle vehicle : vehicles.values()) {
+            if (vehicle.getStatus() == status) {
+                count++;
+            }
+        }
+        return count;
     }
 }

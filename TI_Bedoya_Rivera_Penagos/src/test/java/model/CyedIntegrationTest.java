@@ -38,7 +38,7 @@ class CyedIntegrationTest {
         dispatch.setEventQueue(events);
         operator = new Operator(map, new Position(0, 0));
 
-        vehicles.registerVehicle("PAT-01", VehicleType.PATROL_CAR, new Position(0, 0));
+        vehicles.registerVehicle("PAT-01", VehicleType.PATROL, new Position(0, 0));
         vehicles.registerVehicle("AMB-01", VehicleType.AMBULANCE, new Position(4, 4));
         vehicles.registerVehicle("AMB-02", VehicleType.AMBULANCE, new Position(1, 1));
         vehicles.registerVehicle("BOM-01", VehicleType.FIRE_TRUCK, new Position(2, 2));
@@ -51,18 +51,18 @@ class CyedIntegrationTest {
     /** Integration test required by the enunciado (RT-10). */
     @Test
     void generatedIncidentGoesToDispatchQueueAndMoveGoesToStack() {
-        Incident incident = register(IncidentType.THEFT, Severity.MEDIUM);
+        Incident incident = register(IncidentType.ROBBERY, Severity.MEDIUM);
         operator.move(Direction.DOWN);
 
         assertSame(incident, incidents.getNextInDispatchQueue());
         assertEquals(1, operator.getMovementCount());
-        assertEquals(EventType.INCIDENT_CREATED, events.poll().getType());
+        assertEquals(EventType.INCIDENT_GENERATED, events.poll().getType());
     }
 
     /** The queue answers "which arrived first?" and the heap "which is the most urgent?". */
     @Test
     void dispatchQueueIsFifoWhileHeapIsBySeverity() {
-        Incident low = register(IncidentType.THEFT, Severity.LOW);
+        Incident low = register(IncidentType.ROBBERY, Severity.LOW);
         clock.advance(5);
         Incident high = register(IncidentType.FIRE, Severity.HIGH);
         assertSame(low, incidents.getNextInDispatchQueue());
@@ -119,7 +119,7 @@ class CyedIntegrationTest {
     /** Hash-BST consistency when an incident is removed from the active structures (RT-10). */
     @Test
     void resolveKeepsHashAndTreeConsistent() {
-        Incident theft = register(IncidentType.THEFT, Severity.MEDIUM);
+        Incident theft = register(IncidentType.ROBBERY, Severity.MEDIUM);
         register(IncidentType.FIRE, Severity.HIGH);
         dispatch.assignVehicle("PAT-01", theft.getId(), true);
         dispatch.startAttention(theft.getId());
@@ -152,7 +152,7 @@ class CyedIntegrationTest {
 
     @Test
     void attendNextAssignsMostUrgentIncident() {
-        register(IncidentType.THEFT, Severity.LOW);
+        register(IncidentType.ROBBERY, Severity.LOW);
         Incident fire = register(IncidentType.FIRE, Severity.HIGH);
         Incident attended = dispatch.attendNext();
         assertSame(fire, attended);
@@ -167,7 +167,7 @@ class CyedIntegrationTest {
     @Test
     void highestPriorityIgnoresResolvedIncidents() {
         Incident high = register(IncidentType.ACCIDENT, Severity.HIGH);
-        Incident low = register(IncidentType.THEFT, Severity.LOW);
+        Incident low = register(IncidentType.ROBBERY, Severity.LOW);
         dispatch.assignVehicle("AMB-01", high.getId(), true);
         dispatch.startAttention(high.getId());
         dispatch.resolveIncident(high.getId());
@@ -185,7 +185,7 @@ class CyedIntegrationTest {
     void eventsAreConsumedInArrivalOrder() {
         Incident incident = register(IncidentType.ACCIDENT, Severity.HIGH);
         dispatch.assignVehicle("AMB-02", incident.getId(), true);
-        assertEquals(EventType.INCIDENT_CREATED, events.poll().getType());
+        assertEquals(EventType.INCIDENT_GENERATED, events.poll().getType());
         assertEquals(EventType.VEHICLE_ASSIGNED, events.poll().getType());
         assertNull(events.poll());
     }

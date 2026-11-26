@@ -1,0 +1,10 @@
+{
+  "vehicles": [
+    {"id": "PAT-01", "type": "PATROL", "x": 0, "y": 3},
+    {"id": "PAT-02", "type": "PATROL", "x": 9, "y": 7},
+    {"id": "AMB-01", "type": "AMBULANCE", "x": 5, "y": 0},
+    {"id": "AMB-02", "type": "AMBULANCE", "x": 0, "y": 7},
+    {"id": "BOM-01", "type": "FIRE_TRUCK", "x": 9, "y": 0},
+    {"id": "BOM-02", "type": "FIRE_TRUCK", "x": 4, "y": 6}
+  ]
+}
