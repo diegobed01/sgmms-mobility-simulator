@@ -91,7 +91,7 @@ class CollisionAndHistoryTest {
         }
         system.detectCollisions();
 
-        // Act: the next seconds the patrol leaves the cell and goes on
+        // Act: the next second (the crashed patrol waits in the cell)
         system.tick();
         LinkedList<Incident> again = system.detectCollisions();
 

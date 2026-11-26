@@ -363,12 +363,27 @@ public class MapRenderer {
         }
     }
 
-    /** Vehicles: the sprite of its type, with a dot that shows its state (see the vehicle sprite). */
+    /**
+     * Vehicles: the sprite of its type, with a dot that shows its state (see the vehicle sprite). When several
+     * vehicles are on the same cell (two that crashed and the ambulance that attends them) they are drawn
+     * smaller, side by side, so none of them is hidden under another one.
+     * <p>Time: O(v²) for v vehicles (each one counts the others on its cell). Space: O(1).</p>
+     */
     private void drawVehicles(GraphicsContext gc, CityMap map, MapGeometry geometry, SpriteSheet sheet,
                               LinkedList<Vehicle> vehicles) {
         for (Vehicle vehicle : vehicles) {
             if (vehicle != null && vehicle.getPosition() != null && map.isInside(vehicle.getPosition())) {
-                SpriteFactory.forVehicle(vehicle).draw(gc, geometry, sheet);
+                int slot = 0;
+                int slots = 0;
+                for (Vehicle other : vehicles) {
+                    if (other != null && vehicle.getPosition().equals(other.getPosition())) {
+                        if (other == vehicle) {
+                            slot = slots;
+                        }
+                        slots++;
+                    }
+                }
+                SpriteFactory.forVehicle(vehicle).draw(gc, geometry, sheet, slot, slots);
             }
         }
     }
