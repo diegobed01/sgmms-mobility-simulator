@@ -150,6 +150,105 @@ abstract class GraphContractTest {
         assertEquals(39.0, graph.dijkstra("V0").getDistance("V39"), EPS);
     }
 
+    // ------------------------------------------------------------ more cases per operation
+    // (test design: every operation has a standard, a limit and an interesting case)
+
+    @Test
+    void emptyGraphHasNoVerticesEdgesOrComponents() {
+        assertEquals(0, graph.vertexCount());
+        assertEquals(0, graph.edgeCount());
+        assertEquals(0, graph.getVertices().size());
+        assertEquals(0, graph.getEdges().size());
+        assertEquals(0, graph.dfs().getComponentCount());
+        assertEquals(0, graph.floydWarshall().size());
+        assertEquals(0.0, graph.kruskalMST().getTotalWeight(), EPS);
+    }
+
+    @Test
+    void getVerticesKeepsTheInsertionOrder() {
+        setUpCity();
+        assertEquals("ABCDEF", list(graph.getVertices()));
+    }
+
+    @Test
+    void containsVertexForExistingMissingAndNull() {
+        setUpCity();
+        assertTrue(graph.containsVertex("A"));
+        assertFalse(graph.containsVertex("Z"));
+        assertFalse(graph.containsVertex(null));
+    }
+
+    @Test
+    void edgeWithWeightZeroIsAValidEdge() {
+        graph.addVertex("A");
+        graph.addVertex("B");
+        assertTrue(graph.addEdge("A", "B", 0));
+        assertTrue(graph.hasEdge("A", "B"));
+        assertEquals(0.0, graph.dijkstra("A").getDistance("B"), EPS);
+    }
+
+    @Test
+    void removedEdgeCanBeAddedAgain() {
+        setUpCity();
+        graph.removeEdge("D", "E");
+        assertTrue(graph.addEdge("E", "D", 2), "it is new again");
+        assertEquals(9, graph.edgeCount());
+        assertEquals(10.0, graph.dijkstra("A").getDistance("E"), EPS);
+    }
+
+    @Test
+    void removeEdgeWithMissingVertexThrowsAndSelfPairIsFalse() {
+        setUpCity();
+        assertThrows(VertexNotFoundException.class, () -> graph.removeEdge("A", "Z"));
+        assertFalse(graph.removeEdge("A", "A"));
+        assertEquals(9, graph.edgeCount());
+    }
+
+    @Test
+    void hasEdgeIsFalseForNonAdjacentAndSameVertex() {
+        setUpCity();
+        assertFalse(graph.hasEdge("A", "F"));
+        assertFalse(graph.hasEdge("A", "A"));
+        assertThrows(VertexNotFoundException.class, () -> graph.hasEdge("A", "Z"));
+    }
+
+    @Test
+    void getWeightOfNonAdjacentIsInfiniteAndMissingVertexThrows() {
+        setUpCity();
+        assertEquals(Double.POSITIVE_INFINITY, graph.getWeight("A", "F"));
+        assertThrows(VertexNotFoundException.class, () -> graph.getWeight("Z", "A"));
+    }
+
+    @Test
+    void getAdjacentOfIsolatedVertexIsEmpty() {
+        setUpDisconnected();
+        assertEquals(0, graph.getAdjacent("I").size());
+        assertThrows(VertexNotFoundException.class, () -> graph.getAdjacent("Z"));
+    }
+
+    @Test
+    void getAdjacentForgetsARemovedEdge() {
+        setUpCity();
+        graph.removeEdge("D", "F");
+        LinkedList<String> adjacent = graph.getAdjacent("D");
+        assertEquals(3, adjacent.size());
+        assertFalse(adjacent.contains("F"));
+        assertFalse(graph.getAdjacent("F").contains("D"), "both directions are removed");
+    }
+
+    @Test
+    void getEdgesKeepsTheWeightsAndFollowsRemovals() {
+        setUpCity();
+        graph.removeEdge("C", "E");
+        LinkedList<Edge<String>> edges = graph.getEdges();
+        assertEquals(8, edges.size());
+        double total = 0;
+        for (Edge<String> e : edges) {
+            total += e.getWeight();
+        }
+        assertEquals(41.0 - 10.0, total, EPS); // the nine weights add 41; C-E (10) was removed
+    }
+
     // ------------------------------------------------------------ BFS
 
     @Test
@@ -391,5 +490,49 @@ abstract class GraphContractTest {
     void primFromMissingVertexThrows() {
         setUpCity();
         assertThrows(VertexNotFoundException.class, () -> graph.primMST("Z"));
+    }
+
+    // ------------------------------------------------------------ more limit cases per algorithm
+
+    @Test
+    void bfsFromAnIsolatedVertexOnlyReachesItself() {
+        setUpDisconnected();
+        BfsResult<String> result = graph.bfs("I");
+        assertEquals("I", list(result.getOrder()));
+        assertEquals(1, result.getReachableCount());
+        assertEquals(-1, result.getDistance("A"));
+    }
+
+    @Test
+    void dfsCountsAnIsolatedVertexAsItsOwnComponent() {
+        setUpDisconnected();
+        DfsResult<String> result = graph.dfs();
+        assertEquals(3, result.getComponentCount());
+        assertFalse(result.areConnected("I", "A"));
+        assertFalse(result.isOnCycle("I"));
+    }
+
+    @Test
+    void dijkstraFromMissingVertexThrows() {
+        setUpCity();
+        assertThrows(VertexNotFoundException.class, () -> graph.dijkstra("Z"));
+    }
+
+    @Test
+    void floydWarshallPathRebuildsTheDijkstraRoute() {
+        setUpCity();
+        assertEquals("ACBDEF", list(graph.floydWarshall().getPath("A", "F")));
+        assertEquals("A", list(graph.floydWarshall().getPath("A", "A")));
+    }
+
+    @Test
+    void mstOfASingleVertexHasNoEdges() {
+        graph.addVertex("A");
+        MinimumSpanningTree<String> prim = graph.primMST("A");
+        MinimumSpanningTree<String> kruskal = graph.kruskalMST();
+        assertEquals(0, prim.getEdges().size());
+        assertEquals(0, kruskal.getEdges().size());
+        assertTrue(prim.isSpanningTree());
+        assertEquals(1, kruskal.getTreeCount());
     }
 }

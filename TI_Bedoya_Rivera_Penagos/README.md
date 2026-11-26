@@ -33,7 +33,8 @@ mvn javadoc:javadoc                        # Javadoc (incluye complejidades)
 src/main/java/
 ├── exceptions/          excepciones propias
 └── model/               dominio (IncidentManager, VehicleManager, DispatchManager, Operator...)
-    └── structures/      estructuras propias: LinkedList, Stack, Queue, HashTable, PriorityQueue, BinarySearchTree
+    └── structures/      estructuras propias: LinkedList, Stack, Queue, HashTable, PriorityQueue, BinarySearchTree,
+                         IGraph, Graph, AdjacencyListGraph, AdjacencyMatrixGraph, UnionFind
 src/test/java/
 └── model/               pruebas de integración
     └── structures/      pruebas de cada estructura
@@ -57,7 +58,25 @@ Todas son genéricas y propias; no se usa `ArrayList`, `LinkedList`, `HashMap`, 
 | `PriorityQueue<Incident>` | Incidente de mayor prioridad en O(1) — `IncidentManager` | RF27 |
 | `PriorityQueue<Vehicle>` | Vehículo candidato — `DispatchManager.suggestVehicle` | RF28 |
 
-Documentación: [TADs](docs/cyed/TADs.md) · [Complejidad](docs/cyed/complejidad.md) · [BST vs Heap](docs/cyed/comparacion-bst-vs-heap.md) · [Método de ingeniería](docs/cyed/metodo-ingenieria.md) · [Diseño de pruebas](docs/cyed/diseño-pruebas-unitarias-cyed.md)
+## Grafo de la ciudad (CyED I, Entrega 2)
+
+El mapa de Palmira tiene una representación dual (RF29): la matriz 2D para la vista y un grafo ponderado no dirigido para el análisis. Cada celda transitable es un vértice y cada tramo de vía es una arista con peso `distancia base × factor de congestión`. `IGraph<T>` tiene dos implementaciones, ambas genéricas y propias: listas de adyacencia sobre la `LinkedList` propia y matriz de adyacencia. Los seis algoritmos se escriben una sola vez en `Graph<T>`.
+
+| Algoritmo / estructura | Uso en el SGMMS | Clase | RF |
+|---|---|---|---|
+| `AdjacencyListGraph` + `AdjacencyMatrixGraph` | Mapa como grafo, ambas representaciones sincronizadas | `RoadNetworkAnalyzer` | RF29 |
+| BFS (`Queue` propia) | Valida al cargar el JSON que toda zona sea alcanzable desde el Centro de Monitoreo; cobertura y tramos desde el centro | `ConfigLoader`, `RoadNetworkAnalyzer` | RF30 |
+| DFS iterativo (`Stack` propia, *low-links*) | Componentes con vías bloqueadas, incidentes aislados, ciclos y puntos de riesgo | `RoadNetworkAnalyzer`, `AccidentDetector` | RF31 |
+| Dijkstra (`PriorityQueue` propia como min-heap) | Ruta del vehículo despachado y su costo | `DispatchManager`, `DispatchRecord` | RF32 |
+| Floyd-Warshall (matriz) | Tiempo de respuesta por zona en O(1) y vehículo candidato por distancia real | `ResponseTimeMatrix`, `IndicatorService` | RF33 |
+| Prim y Kruskal (`UnionFind` propio) | Corredores de emergencia sobre distancias base | `EmergencyCorridorService` | RF34 |
+| Puntuación por ruteo | Bonificación por enviar el vehículo óptimo y penalización por recurso | `ScoreCalculator` | RF35 |
+
+`SimulationSystem` conecta todo el modelo (carga de JSON, despacho, movimiento por ciclos, congestión, puntaje, corredores e indicadores) y `SimulationSystemTest` lo prueba de punta a punta.
+
+Documentación de la Entrega 2 (en inglés): [Engineering method](docs/cyed/graph-engineering-method.md) · [Graph and Union-Find ADTs](docs/cyed/graph-ADT.md) · [Complexity analysis](docs/cyed/graph-complexity.md) · [Unit test design](docs/cyed/graph-test-design.md) · [Class diagram material](docs/cyed/graph-class-diagram.md)
+
+Documentación de la Entrega 1: [TADs](docs/cyed/TADs.md) · [Complejidad](docs/cyed/complejidad.md) · [BST vs Heap](docs/cyed/comparacion-bst-vs-heap.md) · [Método de ingeniería](docs/cyed/metodo-ingenieria.md) · [Diseño de pruebas](docs/cyed/diseño-pruebas-unitarias-cyed.md)
 
 ## Flujo de trabajo (Gitflow)
 
@@ -85,3 +104,17 @@ Funcionalidades evaluadas: RF21 a RF28 (8).
 | 3 | `4e3d18c` | + BinarySearchTree | 19 | 0 | 0.0000 | 1.0000 | 2.38 |
 | 4 | `c5b6e77` | + Queue | 26 | 0 | 0.0000 | 1.0000 | 3.25 |
 | 5 | `91447b9` | + Stack, PriorityQueue integrada, RF21–RF28 e integración | 63 | 0 | 0.0000 | 1.0000 | 7.88 |
+
+### Entrega 2 — CyED I
+
+Funcionalidades evaluadas: RF29 a RF35 (7). Los conteos incluyen todas las pruebas del proyecto en el commit medido (`mvn test`); las fallas que no son del grafo corresponden a funcionalidades de APO II que en ese momento seguían sin implementar.
+
+| Iteración | Commit SHA | Contenido | Pruebas | Fallos | Densidad de fallos | Confiabilidad | Completitud |
+|---|---|---|---|---|---|---|---|
+| 1 | `<sha>` | Corrección de pruebas + carga de configuración JSON | 246 | 21 | 0.0854 | 0.9146 | 35.14 |
+| 2 | `<sha>` | 🔴 Pruebas RF29–RF31 (grafo de la ciudad) | 262 | 36 | 0.1374 | 0.8626 | 37.43 |
+| 3 | `<sha>` | 🟢 RF29–RF31: BFS, DFS y puntos de riesgo | 262 | 21 | 0.0802 | 0.9198 | 37.43 |
+| 4 | `<sha>` | 🔴 Pruebas RF32–RF35 (ruteo, Floyd-Warshall, corredores, puntaje) | 309 | 67 | 0.2168 | 0.7832 | 44.14 |
+| 5 | `<sha>` | 🟢 RF32–RF35: Dijkstra, Floyd-Warshall, Prim/Kruskal y puntaje | 309 | 15 | 0.0485 | 0.9515 | 44.14 |
+| 6 | `<sha>` | 🔴 Pruebas de validación de red, indicadores y sistema completo | 411 | 24 | 0.0584 | 0.9416 | 58.71 |
+| 7 | `<sha>` | 🟢 Validación BFS al cargar, indicadores del grafo y `SimulationSystem` | 411 | 2 | 0.0049 | 0.9951 | 58.71 |

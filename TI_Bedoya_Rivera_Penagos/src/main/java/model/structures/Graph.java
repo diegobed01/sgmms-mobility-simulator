@@ -203,8 +203,8 @@ public abstract class Graph<T> implements IGraph<T>, Serializable {
      * Breadth-first search from the source. It gives the visit order and, for each vertex, the
      * minimum number of edges from the source (unweighted distance).
      * <p>Time: every reachable vertex is enqueued and dequeued once, and its arcs are listed once.
-     * Best O(1) (isolated source, lists); average and worst O(V + E) on the lists and O(V²) on the
-     * matrix. Space O(V) (queue, distances and parents).</p>
+     * Best Θ(V) (isolated source: only the initialisation of the arrays); average and worst O(V + E)
+     * on the lists and O(V²) on the matrix. Space O(V) (queue, distances and parents).</p>
      *
      * @throws VertexNotFoundException if the source does not exist
      */
@@ -355,8 +355,8 @@ public abstract class Graph<T> implements IGraph<T>, Serializable {
      * by tentative distance (the comparator is inverted, so the smallest distance is the "maximum").
      * It uses lazy deletion: an improved distance inserts a new entry and stale entries are skipped.
      * <p>Time: each arc can insert one entry, so the heap holds at most E entries and every insert or
-     * extract costs O(log E) = O(log V). Best O(1) (isolated source, lists); average and worst
-     * O((V + E) log V) on the lists and O(V² log V) on the matrix. Space O(V + E) (heap and arrays).</p>
+     * extract costs O(log E) = O(log V). Best Θ(V) (isolated source: only the initialisation of the
+     * arrays); average and worst O((V + E) log V) on the lists and O(V² + E log V) on the matrix. Space O(V + E) (heap and arrays).</p>
      *
      * @throws VertexNotFoundException if the source does not exist
      */
