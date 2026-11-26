@@ -32,13 +32,12 @@ import model.SimulationClock;
 import model.SimulationSystem;
 import model.VehicleManager;
 import model.VehicleType;
+import model.structures.HashTable;
 import view.FxScenarioLoader;
 import view.MonitoringFormatter;
 import view.ScenarioCatalog;
 
 import java.lang.reflect.Method;
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -99,6 +98,8 @@ public class ScenarioController {
     private Label messageLabel;
 
     private final Label[] valueLabels = new Label[MonitoringFormatter.NAMES.length];
+    /** Cards of the indicators computed on the city graph (CyED RF30 and RF33a). */
+    private final Label[] graphLabels = new Label[MonitoringFormatter.GRAPH_NAMES.length];
     private final ListView<String> priorityList = new ListView<>();
 
     private IncidentManager incidents;
@@ -236,10 +237,10 @@ public class ScenarioController {
 
     /** Background thread: every few seconds generates robberies and fires; it never touches the screen. */
     private void startGenerator(CityMap map) {
-        Map<CellType, Double> robberies = new EnumMap<>(CellType.class);
+        HashTable<CellType, Double> robberies = new HashTable<>();
         robberies.put(CellType.COMMERCIAL, 0.08);
         robberies.put(CellType.RESIDENTIAL, 0.04);
-        Map<CellType, Double> fires = new EnumMap<>(CellType.class);
+        HashTable<CellType, Double> fires = new HashTable<>();
         fires.put(CellType.RESIDENTIAL, 0.02);
         fires.put(CellType.COMMERCIAL, 0.02);
         IncidentGenerator generator = new IncidentGenerator(map, robberies, fires, 3, new Random(), incidents);
@@ -274,12 +275,32 @@ public class ScenarioController {
         for (int i = 0; i < values.length; i++) {
             valueLabels[i].setText(values[i]);
         }
+        String[] graphValues = currentGraphValues();
+        for (int i = 0; i < graphValues.length; i++) {
+            graphLabels[i].setText(graphValues[i]);
+        }
         String level = MonitoringFormatter.level(indicators);
         levelLabel.setText("Estado de la ciudad: " + level);
         levelLabel.setStyle("-fx-font-weight: bold; -fx-padding: 4 10; -fx-background-radius: 12; -fx-text-fill: white;"
                 + "-fx-background-color: " + levelColor(level) + ";");
         if (scenarios.getCurrentScenario() == Scenario.MONITORING_CENTER) {
             refreshPriorityList();
+        }
+    }
+
+    /**
+     * Graph indicators of the shared simulation: coverage of the Monitoring Center (BFS) and response
+     * times read from the Floyd-Warshall matrix. Without a shared simulation there is no city graph,
+     * so a dash is shown.
+     */
+    private String[] currentGraphValues() {
+        if (system == null) {
+            return MonitoringFormatter.emptyGraphValues();
+        }
+        try {
+            return MonitoringFormatter.graphValues(system.refreshIndicators());
+        } catch (RuntimeException e) {
+            return MonitoringFormatter.emptyGraphValues(); // the RF-13 bar keeps working
         }
     }
 
@@ -297,15 +318,23 @@ public class ScenarioController {
     private void buildIndicatorBar() {
         for (int i = 0; i < MonitoringFormatter.NAMES.length; i++) {
             valueLabels[i] = new Label("0");
-            valueLabels[i].setStyle("-fx-font-size: 20px; -fx-font-weight: bold;");
-            VBox card = new VBox(2, valueLabels[i], new Label(MonitoringFormatter.NAMES[i]));
-            card.setPadding(new Insets(8, 12, 8, 12));
-            card.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #dadce0;"
-                    + " -fx-border-radius: 8;");
-            HBox.setHgrow(card, Priority.ALWAYS);
-            card.setMaxWidth(Double.MAX_VALUE);
-            indicatorBar.getChildren().add(card);
+            indicatorBar.getChildren().add(indicatorCard(valueLabels[i], MonitoringFormatter.NAMES[i]));
         }
+        for (int i = 0; i < MonitoringFormatter.GRAPH_NAMES.length; i++) {
+            graphLabels[i] = new Label("\u2014");
+            indicatorBar.getChildren().add(indicatorCard(graphLabels[i], MonitoringFormatter.GRAPH_NAMES[i]));
+        }
+    }
+
+    private static VBox indicatorCard(Label value, String name) {
+        value.setStyle("-fx-font-size: 20px; -fx-font-weight: bold;");
+        VBox card = new VBox(2, value, new Label(name));
+        card.setPadding(new Insets(8, 12, 8, 12));
+        card.setStyle("-fx-background-color: white; -fx-background-radius: 8; -fx-border-color: #dadce0;"
+                + " -fx-border-radius: 8;");
+        HBox.setHgrow(card, Priority.ALWAYS);
+        card.setMaxWidth(Double.MAX_VALUE);
+        return card;
     }
 
     private static String levelColor(String level) {

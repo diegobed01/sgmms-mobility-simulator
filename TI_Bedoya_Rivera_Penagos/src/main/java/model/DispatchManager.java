@@ -100,9 +100,10 @@ public class DispatchManager {
      * before a patrol), then the closest one (Manhattan distance), then the smallest ID. With road network
      * (CyED RF33): the smallest precomputed Floyd-Warshall distance first, then type, then ID; vehicles
      * that cannot reach the incident are left out. The candidate is the top of the heap.
-     * <p>Time: O(v log v) with v registered vehicles (v insertions in the heap, each comparison O(1)
-     * with the matrix) + O(1) peek; plus O(V³) once if the network changed since the last matrix.
-     * Space: O(v) for the heap.</p>
+     * <p>Time: best O(1) (the incident is not PENDING or already has a vehicle: it returns at once);
+     * average O(v log v) with v registered vehicles (v insertions in the heap, each comparison O(1) with
+     * the matrix) + O(1) peek; worst O(v log v + V³) when the network changed since the last matrix and
+     * Floyd-Warshall runs again. Space: O(v) for the heap.</p>
      *
      * @return the candidate, or null if there is none (or the incident is no longer PENDING without a vehicle)
      * @throws IncidentNotFoundException if the incident does not exist
@@ -278,8 +279,9 @@ public class DispatchManager {
     /**
      * Resolves an incident IN_PROGRESS at the current simulation second: the incident leaves the active
      * structures (BST, heap) but stays in the hash table, and the vehicle becomes AVAILABLE again.
-     * <p>Time: O(log n) average when it is the most urgent incident (extractMax), O(n) otherwise
-     * (arbitrary removal from the heap). Space: O(h) for the BST recursion.</p>
+     * <p>Time: best O(log n) when it is the most urgent incident (extractMax of the heap); average
+     * O(log n) for the BST removal plus the heap removal; worst O(n) when it must be removed from an
+     * arbitrary position of the heap (or the BST is degenerate). Space: O(h) for the BST recursion.</p>
      *
      * @return the resolved incident
      * @throws IncidentNotFoundException        if the incident does not exist

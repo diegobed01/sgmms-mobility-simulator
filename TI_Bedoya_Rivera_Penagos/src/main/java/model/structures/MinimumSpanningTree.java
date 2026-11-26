@@ -28,7 +28,7 @@ public class MinimumSpanningTree<T> implements Serializable {
         return edges;
     }
 
-    /** @return sum of the weights of the chosen edges. Time O(1). */
+    /** @return sum of the weights of the chosen edges. Time: best, average and worst O(1) (stored value). Space O(1). */
     public double getTotalWeight() {
         return totalWeight;
     }
@@ -43,7 +43,11 @@ public class MinimumSpanningTree<T> implements Serializable {
         return vertexCount == 0 || edges.size() == vertexCount - 1;
     }
 
-    /** @return true if an edge joins the two vertices, in any order. Time O(V). */
+    /**
+     * @return true if an edge joins the two vertices, in any order.
+     * <p>Time: best O(1) (it is the first edge of the list), average O(V) (it walks the V - 1 edges of the
+     * tree until it finds it), worst O(V) (absent edge). Space O(1).</p>
+     */
     public boolean containsEdge(T a, T b) {
         for (Edge<T> e : edges) {
             if (e.connects(a, b)) {

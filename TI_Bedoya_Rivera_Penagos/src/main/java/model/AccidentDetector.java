@@ -45,6 +45,8 @@ public class AccidentDetector {
      * with DFS (cells on a cycle where two or more moving routes converge) are critical crossings for
      * the RISKY_ROUTE_CROSSING criterion.
      *
+     * <p>Time: best, average and worst O(1): it only stores the references. Space: O(1).</p>
+     *
      * @param network road network of the same map; null behaves like the two-argument constructor
      * @throws InvalidIncidentException if the map is null or the limit is not positive
      */

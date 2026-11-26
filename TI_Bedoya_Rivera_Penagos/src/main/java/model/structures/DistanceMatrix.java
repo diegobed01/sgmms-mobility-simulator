@@ -29,7 +29,9 @@ public class DistanceMatrix<T> implements Serializable {
 
     /**
      * @return least cost between the two vertices: 0 for the same vertex and POSITIVE_INFINITY if
-     * there is no path. Time O(1) average (two hash lookups and one matrix access).
+     * there is no path.
+     * <p>Time: best O(1), average O(1) (two hash lookups and one matrix access); worst O(V) if the
+     * vertices collide in one bucket of the hash table. Space O(1).</p>
      * @throws exceptions.VertexNotFoundException if a vertex does not exist
      */
     public double getDistance(T from, T to) {
@@ -48,7 +50,9 @@ public class DistanceMatrix<T> implements Serializable {
 
     /**
      * @return least-cost path between the two vertices, both included, or an empty list if there is
-     * none. Time O(length of the path).
+     * none.
+     * <p>Time: best O(1) (no path, or the same vertex), average O(L) with L the length of the path
+     * (it follows the "next" matrix), worst O(V). Space O(L) for the returned list.</p>
      */
     public LinkedList<T> getPath(T from, T to) {
         LinkedList<T> path = new LinkedList<>();

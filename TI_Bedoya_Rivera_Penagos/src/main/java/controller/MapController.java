@@ -220,6 +220,53 @@ public class MapController {
         }
     }
 
+    /** Blocks the road between the two cells of the fields (CyED RF31). */
+    @FXML
+    private void onBlockRoad() {
+        roadAction(true);
+    }
+
+    /** Unblocks the road between the two cells of the fields (CyED RF31). */
+    @FXML
+    private void onUnblockRoad() {
+        roadAction(false);
+    }
+
+    /**
+     * Blocks or unblocks a road of the shared simulation and shows the components and the isolated
+     * incidents found with DFS. The emergency corridors are recomputed without the blocked roads.
+     */
+    private void roadAction(boolean block) {
+        try {
+            Position a = MobilityQuery.parse(originField.getText(), "origen");
+            Position b = MobilityQuery.parse(destinationField.getText(), "destino");
+            String answer = block ? RoadBlockActions.block(system, a, b) : RoadBlockActions.unblock(system, a, b);
+            mobilityLabel.setStyle("-fx-text-fill: #188038;");
+            mobilityLabel.setText(answer);
+            reloadCorridors();
+        } catch (SGMMSException e) {
+            mobilityLabel.setStyle("-fx-text-fill: #c5221f;");
+            mobilityLabel.setText(e.getMessage());
+        }
+        refresh();
+    }
+
+    /** Corridors of the shared simulation; a city split by blocked roads has none. */
+    private void reloadCorridors() {
+        if (system == null) {
+            return;
+        }
+        try {
+            corridors = system.getCorridorService().getEmergencyCorridors();
+            corridorsCheck.setDisable(false);
+            messageLabel.setText("");
+        } catch (SGMMSException e) {
+            corridors = new LinkedList<>();
+            corridorsCheck.setDisable(true);
+            messageLabel.setText("No hay corredores de emergencia: " + e.getMessage());
+        }
+    }
+
     @FXML
     private void onClearQuery() {
         originField.clear();

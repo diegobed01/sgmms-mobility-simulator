@@ -29,7 +29,7 @@ public class ShortestPaths<T> implements Serializable {
 
     /**
      * @return least cost from the source to the vertex, or POSITIVE_INFINITY if unreachable.
-     * Time O(1) average.
+     * <p>Time: best O(1), average O(1) (hash lookup in the index of the graph and one array access); worst O(V) if every vertex fell in the same bucket of the hash table. Space O(1).</p>
      * @throws exceptions.VertexNotFoundException if the vertex does not exist
      */
     public double getDistance(T vertex) {
@@ -44,7 +44,9 @@ public class ShortestPaths<T> implements Serializable {
 
     /**
      * @return least-cost path from the source to the vertex, both included; only the source if they
-     * are the same vertex; an empty list if unreachable. Time O(length of the path).
+     * are the same vertex; an empty list if unreachable.
+     * <p>Time: best O(1) (unreachable, or the source itself), average O(L) with L the length of the path
+     * (it follows the "previous" array back to the source), worst O(V). Space O(L).</p>
      */
     public LinkedList<T> getPath(T vertex) {
         LinkedList<T> path = new LinkedList<>();

@@ -2,10 +2,9 @@ package model;
 
 import exceptions.InvalidIncidentException;
 import exceptions.InvalidPositionException;
+import model.structures.HashTable;
 import model.structures.LinkedList;
 
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.Random;
 
 /**
@@ -16,8 +15,8 @@ import java.util.Random;
 public class IncidentGenerator {
 
     private final CityMap map;
-    private final Map<CellType, Double> robberyProbabilities;
-    private final Map<CellType, Double> fireProbabilities;
+    private final HashTable<CellType, Double> robberyProbabilities;
+    private final HashTable<CellType, Double> fireProbabilities;
     private final int zoneLimit;
     private final Random random;
     private final IncidentManager manager;
@@ -27,21 +26,21 @@ public class IncidentGenerator {
      * Constructor of the test design document. Fires have probability 0.0 in every cell type
      * and the generator creates its own IncidentManager (see {@link #getIncidentManager()}).
      */
-    public IncidentGenerator(CityMap map, Map<CellType, Double> robberyProbabilities, int zoneLimit, Random random)
+    public IncidentGenerator(CityMap map, HashTable<CellType, Double> robberyProbabilities, int zoneLimit, Random random)
             throws InvalidIncidentException {
-        this(map, robberyProbabilities, new EnumMap<CellType, Double>(CellType.class), zoneLimit, random);
+        this(map, robberyProbabilities, new HashTable<CellType, Double>(), zoneLimit, random);
     }
 
     /** Same as above but with an explicit fire probability per cell type. */
-    public IncidentGenerator(CityMap map, Map<CellType, Double> robberyProbabilities,
-                             Map<CellType, Double> fireProbabilities, int zoneLimit, Random random)
+    public IncidentGenerator(CityMap map, HashTable<CellType, Double> robberyProbabilities,
+                             HashTable<CellType, Double> fireProbabilities, int zoneLimit, Random random)
             throws InvalidIncidentException {
         this(map, robberyProbabilities, fireProbabilities, zoneLimit, random, new IncidentManager(map));
     }
 
     /** Full constructor: shares an existing IncidentManager with the rest of the system. */
-    public IncidentGenerator(CityMap map, Map<CellType, Double> robberyProbabilities,
-                             Map<CellType, Double> fireProbabilities, int zoneLimit, Random random,
+    public IncidentGenerator(CityMap map, HashTable<CellType, Double> robberyProbabilities,
+                             HashTable<CellType, Double> fireProbabilities, int zoneLimit, Random random,
                              IncidentManager manager) throws InvalidIncidentException {
         if (map == null || random == null || manager == null) {
             throw new InvalidIncidentException("El mapa, el generador aleatorio y el gestor de incidentes son obligatorios.");
@@ -60,14 +59,14 @@ public class IncidentGenerator {
         this.accidentDetector = new AccidentDetector(map, zoneLimit);
     }
 
-    private void validateProbabilities(Map<CellType, Double> probabilities, String kind) throws InvalidIncidentException {
+    private void validateProbabilities(HashTable<CellType, Double> probabilities, String kind) throws InvalidIncidentException {
         if (probabilities == null) {
             throw new InvalidIncidentException("Las probabilidades de " + kind + " no pueden ser nulas.");
         }
-        for (Map.Entry<CellType, Double> entry : probabilities.entrySet()) {
-            Double value = entry.getValue();
+        for (CellType cellType : probabilities.keys()) {
+            Double value = probabilities.get(cellType);
             if (value == null || value.isNaN() || value < 0.0 || value > 1.0) {
-                throw new InvalidIncidentException("La probabilidad de " + kind + " para " + entry.getKey()
+                throw new InvalidIncidentException("La probabilidad de " + kind + " para " + cellType
                         + " debe estar entre 0.0 y 1.0 (recibido: " + value + ").");
             }
         }
@@ -171,7 +170,7 @@ public class IncidentGenerator {
         return values[random.nextInt(values.length)];
     }
 
-    private double probabilityOf(Map<CellType, Double> probabilities, CellType cellType) {
+    private double probabilityOf(HashTable<CellType, Double> probabilities, CellType cellType) {
         Double value = probabilities.get(cellType);
         return value == null ? 0.0 : value;
     }

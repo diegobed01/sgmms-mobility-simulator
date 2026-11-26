@@ -1,6 +1,6 @@
-Diego Bedoya - A00416492  
-Martin Rivera - A00XXXXXX  
-Juan David Penagos - A00XXXXXX
+Diego Bedoya  
+Martin Rivera  
+Juan David Penagos
 
 # Engineering Method — SGMMS: the city graph and its algorithms (CyED I, Delivery 2)
 

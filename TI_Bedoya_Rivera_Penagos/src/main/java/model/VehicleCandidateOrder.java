@@ -30,12 +30,23 @@ public class VehicleCandidateOrder implements Comparator<Vehicle>, Serializable 
         this(incident, null);
     }
 
-    /** @param matrix precomputed distances of the road network; null to use the Manhattan distance */
+    /**
+     * Order refined with the graph distance (CyED RF33).
+     * <p>Time: best, average and worst O(1): it only stores the references. Space: O(1).</p>
+     *
+     * @param matrix precomputed distances of the road network; null to use the Manhattan distance
+     */
     public VehicleCandidateOrder(Incident incident, ResponseTimeMatrix matrix) {
         this.incident = incident;
         this.matrix = matrix;
     }
 
+    /**
+     * Compares two candidates; a positive result means that a is the better one.
+     * <p>Time: best O(1) (they differ in the first criterion), average O(1) (each criterion is a constant
+     * comparison; the graph distance is one cell of the Floyd-Warshall matrix), worst O(V³) only for the
+     * first comparison after a change of the network, when the matrix is recomputed. Space: O(1).</p>
+     */
     @Override
     public int compare(Vehicle a, Vehicle b) {
         if (matrix != null) {

@@ -50,7 +50,8 @@ public class DfsResult<T> implements Serializable {
     }
 
     /**
-     * @return number (0..k-1) of the component that contains the vertex. Time O(1) average.
+     * @return number (0..k-1) of the component that contains the vertex.
+     * <p>Time: best O(1), average O(1) (hash lookup in the index of the graph and one array access); worst O(V) if every vertex fell in the same bucket of the hash table. Space O(1).</p>
      * @throws exceptions.VertexNotFoundException if the vertex does not exist
      * @throws IllegalStateException if the vertex was added after the search
      */
@@ -67,7 +68,11 @@ public class DfsResult<T> implements Serializable {
         return componentOf(a) == componentOf(b);
     }
 
-    /** @return true if the graph has at least one cycle. Time O(V). */
+    /**
+     * @return true if the graph has at least one cycle.
+     * <p>Time: best O(1) (the first vertex lies on a cycle), average and worst O(V) (it scans the
+     * cycle flags until it finds one; a forest scans them all). Space O(1).</p>
+     */
     public boolean hasCycle() {
         for (boolean b : onCycle) {
             if (b) {

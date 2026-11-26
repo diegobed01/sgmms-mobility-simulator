@@ -36,7 +36,7 @@ public class BfsResult<T> implements Serializable {
 
     /**
      * @return number of edges of the shortest (unweighted) path from the source, or -1 if unreachable.
-     * Time O(1) average.
+     * <p>Time: best O(1), average O(1) (hash lookup in the index of the graph and one array access); worst O(V) if every vertex fell in the same bucket of the hash table. Space O(1).</p>
      * @throws exceptions.VertexNotFoundException if the vertex does not exist
      */
     public int getDistance(T vertex) {
@@ -73,7 +73,10 @@ public class BfsResult<T> implements Serializable {
 
     /**
      * @return the path with fewest edges from the source to the vertex (both included), or an empty
-     * list if it is unreachable. Time O(length of the path).
+     * list if it is unreachable.
+     * <p>Time: best O(1) (unreachable vertex or the source itself), average O(L) with L the length of the
+     * path (it follows the parents back to the source), worst O(V) when the path visits every vertex.
+     * Space O(L) for the returned list.</p>
      */
     public LinkedList<T> getPathTo(T vertex) {
         LinkedList<T> path = new LinkedList<>();

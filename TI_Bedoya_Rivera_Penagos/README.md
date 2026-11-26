@@ -10,9 +10,10 @@ Prototipo en Java para la Alcaldía de Palmira. Un operador municipal observa un
 ## Integrantes
 
 | Nombre |
-| Diego Bedoya | 
-| Martin Rivera | 
-| Juan David Penagos | 
+|---|
+| Diego Bedoya |
+| Martin Rivera |
+| Juan David Penagos |
 
 ## Tecnologías
 
@@ -65,10 +66,10 @@ El mapa de Palmira tiene una representación dual (RF29): la matriz 2D para la v
 | Algoritmo / estructura | Uso en el SGMMS | Clase | RF |
 |---|---|---|---|
 | `AdjacencyListGraph` + `AdjacencyMatrixGraph` | Mapa como grafo, ambas representaciones sincronizadas | `RoadNetworkAnalyzer` | RF29 |
-| BFS (`Queue` propia) | Valida al cargar el JSON que toda zona sea alcanzable desde el Centro de Monitoreo; cobertura y tramos desde el centro | `ConfigLoader`, `RoadNetworkAnalyzer` | RF30 |
-| DFS iterativo (`Stack` propia, *low-links*) | Componentes con vías bloqueadas, incidentes aislados, ciclos y puntos de riesgo | `RoadNetworkAnalyzer`, `AccidentDetector` | RF31 |
+| BFS (`Queue` propia) | Valida al cargar el JSON que toda zona sea alcanzable desde el Centro de Monitoreo; cobertura y tramos desde el centro (indicador "Cobertura del centro" del Centro de Monitoreo) | `ConfigLoader`, `RoadNetworkAnalyzer` | RF30 |
+| DFS iterativo (`Stack` propia, *low-links*) | Componentes con vías bloqueadas (botones "Bloquear vía" / "Desbloquear vía" del Mapa de Tráfico), incidentes aislados, ciclos y puntos de riesgo | `RoadNetworkAnalyzer`, `RoadBlockActions`, `AccidentDetector` | RF31 |
 | Dijkstra (`PriorityQueue` propia como min-heap) | Ruta del vehículo despachado y su costo | `DispatchManager`, `DispatchRecord` | RF32 |
-| Floyd-Warshall (matriz) | Tiempo de respuesta por zona en O(1) y vehículo candidato por distancia real | `ResponseTimeMatrix`, `IndicatorService` | RF33 |
+| Floyd-Warshall (matriz) | Tiempo de respuesta por zona en O(1) (indicadores "Tiempo medio de respuesta" e "Incidentes sin ruta" del Centro de Monitoreo) y vehículo candidato por distancia real | `ResponseTimeMatrix`, `IndicatorService` | RF33 |
 | Prim y Kruskal (`UnionFind` propio) | Corredores de emergencia sobre distancias base | `EmergencyCorridorService` | RF34 |
 | Puntuación por ruteo | Bonificación por enviar el vehículo óptimo y penalización por recurso | `ScoreCalculator` | RF35 |
 
