@@ -91,7 +91,8 @@ public class MainController {
         SimulationSystem system = AppContext.get();
         if (lastActionLabel != null) {
             lastActionLabel.setText(system == null ? "" : "Última acción: " + system.getLastActionText()
-                    + "  |  Acciones registradas: " + system.getHistory().getSize());
+                    + "  |  Acciones registradas: " + system.getHistory().getSize()
+                    + "  |  Puntaje del operador: " + system.getOperator().getScore());
         }
     }
 

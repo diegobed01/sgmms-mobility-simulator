@@ -4,6 +4,7 @@ import exceptions.InvalidAssignmentException;
 import exceptions.InvalidIncidentException;
 import model.DispatchManager;
 import model.Incident;
+import model.IncidentStatus;
 import model.ScoreResult;
 import model.SimulationSystem;
 import model.Vehicle;
@@ -102,6 +103,45 @@ public class DispatchActions {
         }
         dispatch.resolveIncident(incident);
         return null;
+    }
+
+    /**
+     * "Actualizar" with the state "En proceso" or "Resuelto". Both go through the dispatch, like the
+     * buttons of the panel, so the vehicle is assigned or freed and the resolution adds the points to the
+     * operator (RF-14). Before, they only changed the state of the incident and the score did not change.
+     *
+     * @param incident  the incident selected in the table
+     * @param status    IN_PROGRESS or RESOLVED
+     * @param vehicleId vehicle to assign when the incident still has none (only for IN_PROGRESS)
+     * @return the points obtained when it is resolved with the shared simulation, otherwise null
+     * @throws InvalidIncidentException if the incident is null, the state is another one, or it goes to
+     *                                  "En proceso" without a vehicle
+     * @throws exceptions.SGMMSException with the reason if the dispatch rejects the change
+     */
+    public ScoreResult changeStatus(Incident incident, IncidentStatus status, String vehicleId) {
+        if (incident == null) {
+            throw new InvalidIncidentException("Selecciona un incidente de la tabla o búscalo por su ID.");
+        }
+        if (status == IncidentStatus.RESOLVED) {
+            return resolve(incident.getId());
+        }
+        if (status != IncidentStatus.IN_PROGRESS) {
+            throw new InvalidIncidentException("Por el despacho solo se pasa a En proceso o Resuelto.");
+        }
+        if (incident.getAssignedVehicleId() == null) {
+            if (vehicleId == null || vehicleId.trim().isEmpty()) {
+                throw new InvalidIncidentException("Para pasar a En proceso escribe el vehículo que lo atiende "
+                        + "(o usa Sugerir vehículo).");
+            }
+            assign(vehicleId, incident.getId());
+        }
+        startAttention(incident.getId());
+        return null;
+    }
+
+    /** @return whether "Actualizar" must use {@link #changeStatus} for this state. */
+    public static boolean goesThroughDispatch(IncidentStatus status) {
+        return status == IncidentStatus.IN_PROGRESS || status == IncidentStatus.RESOLVED;
     }
 
     /** "Atender siguiente": the most urgent incident gets the best vehicle. */

@@ -237,7 +237,7 @@ public class SimulationSystem {
     }
 
     /**
-     * One simulation second: the clock advances, every EN_ROUTE vehicle moves one segment of its
+     * One simulation second: the clock advances, every EN_ROUTE vehicle moves one cell along its
      * planned route and, when it reaches the incident, the attention starts; then the congestion of the
      * roads is recalculated from the new positions (RF29).
      * <p>Time: O(v·L + E) with L the length of the routes. Best case O(v + E) when no vehicle is
@@ -249,7 +249,7 @@ public class SimulationSystem {
             if (vehicle.getStatus() != VehicleStatus.EN_ROUTE || vehicle.getPlannedRoute() == null) {
                 continue;
             }
-            Position position = mover.advance(vehicle, vehicle.getPlannedRoute());
+            Position position = mover.stepOneCell(vehicle, vehicle.getPlannedRoute());
             Incident target = incidents.findIncidentById(vehicle.getAssignedIncidentId());
             if (position.equals(target.getLocation()) && target.getStatus() == IncidentStatus.PENDING) {
                 dispatch.startAttention(target.getId());
