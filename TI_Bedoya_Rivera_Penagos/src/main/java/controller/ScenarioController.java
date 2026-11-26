@@ -29,6 +29,7 @@ import model.Position;
 import model.Scenario;
 import model.ScenarioManager;
 import model.SimulationClock;
+import model.SimulationSystem;
 import model.VehicleManager;
 import model.VehicleType;
 import view.FxScenarioLoader;
@@ -102,6 +103,8 @@ public class ScenarioController {
 
     private IncidentManager incidents;
     private VehicleManager vehicles;
+    /** Simulation shared with the other windows; null while the screen uses its own example data. */
+    private SimulationSystem system;
     private final IndicatorService indicatorService = new IndicatorService();
     private ScenarioManager scenarios;
     private FxScenarioLoader loader;
@@ -126,6 +129,30 @@ public class ScenarioController {
         autoRefresh = new Timeline(new KeyFrame(REFRESH_EVERY, event -> refresh()));
         autoRefresh.setCycleCount(Animation.INDEFINITE);
         autoRefresh.play();
+        refresh();
+    }
+
+    /**
+     * Connects the three scenarios to the simulation shared by every window: the indicators, the map and
+     * the incident panel show its incidents and vehicles, the generator thread adds incidents to it and the
+     * bar shows the score of its operator. Null keeps the example data of this screen.
+     */
+    public void setSystem(SimulationSystem system) {
+        if (system == null) {
+            return;
+        }
+        if (generatorThread != null) {
+            generatorThread.shutdownNow();
+        }
+        this.system = system;
+        incidents = system.getIncidentManager();
+        vehicles = system.getVehicleManager();
+        startGenerator(system.getMap());
+        Scenario current = scenarios.getCurrentScenario();
+        if (current != Scenario.MONITORING_CENTER) {
+            loader.stopCurrent();
+            show(current); // reload the screen so it receives the shared simulation
+        }
         refresh();
     }
 
@@ -176,8 +203,20 @@ public class ScenarioController {
         refresh();
     }
 
-    /** Gives the shared IncidentManager to the screen just loaded, if it accepts one. */
+    /**
+     * Gives the shared simulation to the screen just loaded (method setSystem) or, if it does not accept
+     * one, the shared IncidentManager (method setIncidentManager).
+     */
     private void shareManagers(Object controller) {
+        if (system != null) {
+            try {
+                Method setter = controller.getClass().getMethod("setSystem", SimulationSystem.class);
+                setter.invoke(controller, system);
+                return;
+            } catch (ReflectiveOperationException e) {
+                // this screen does not take the whole simulation: it receives the incidents below
+            }
+        }
         try {
             Method setter = controller.getClass().getMethod("setIncidentManager", IncidentManager.class);
             setter.invoke(controller, incidents);
@@ -224,7 +263,8 @@ public class ScenarioController {
     /** JavaFX thread: recomputes the indicators and repaints the bar and the Monitoring Center. */
     private void refresh() {
         try {
-            indicatorService.refresh(incidents.getActiveIncidents(), vehicles.getAllVehicles(), 0);
+            indicatorService.refresh(incidents.getActiveIncidents(), vehicles.getAllVehicles(),
+                    system == null ? 0 : system.getOperator().getScore());
         } catch (InvalidIndicatorDataException e) {
             messageLabel.setStyle(ERROR_STYLE);
             messageLabel.setText(e.getMessage()); // the previous values stay on the bar

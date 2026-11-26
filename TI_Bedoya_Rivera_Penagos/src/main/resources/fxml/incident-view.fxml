@@ -14,7 +14,7 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 
-<!-- Pantalla "Incidentes" (APO II, Entrega 3): registro, consulta y actualización de incidentes. -->
+<!-- Pantalla "Incidentes" (APO II, Entrega 3): registro, consulta, actualización y despacho de incidentes. -->
 <BorderPane xmlns="http://javafx.com/javafx/21"
             xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="controller.IncidentController"
@@ -74,6 +74,19 @@
                     <TextField fx:id="searchField" promptText="ID, ej: INC-1" HBox.hgrow="ALWAYS"/>
                     <Button text="Buscar" onAction="#onSearch" minWidth="70"/>
                 </HBox>
+                <Separator/>
+                <Label text="Despacho del incidente seleccionado" style="-fx-font-weight: bold;"/>
+                <HBox spacing="8">
+                    <Button text="Sugerir vehículo" onAction="#onSuggest" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                    <Button text="Asignar" onAction="#onAssign" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                </HBox>
+                <HBox spacing="8">
+                    <Button text="Iniciar atención" onAction="#onStartAttention" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                    <Button text="Finalizar" onAction="#onResolve" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                </HBox>
+                <Button text="Atender el más prioritario" onAction="#onAttendNext" maxWidth="Infinity"/>
+                <Label text="Asignar usa el vehículo escrito en el campo Vehículo (Sugerir lo llena). El vehículo va en camino por su ruta y la atención empieza al llegar."
+                       wrapText="true" style="-fx-text-fill: #5f6368;"/>
                 <Separator/>
                 <Label text="Actualizar el incidente seleccionado" style="-fx-font-weight: bold;"/>
                 <ComboBox fx:id="statusBox" maxWidth="Infinity" promptText="Nuevo estado"/>

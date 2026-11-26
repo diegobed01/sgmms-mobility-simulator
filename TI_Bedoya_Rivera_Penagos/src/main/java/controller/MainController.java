@@ -12,6 +12,7 @@ import model.EventManager;
 import model.Incident;
 import model.SimulationController;
 import model.SimulationOrder;
+import model.SimulationSystem;
 import model.Vehicle;
 import model.structures.LinkedList;
 
@@ -20,8 +21,9 @@ import model.structures.LinkedList;
  * vista a través de {@link SimulationRunner}: los hilos de la simulación no tocan la pantalla, le
  * entregan los cambios a {@link FxUiExecutor} ({@code Platform.runLater}) y esta clase los pinta.
  * <p>
- * Los botones de esta pantalla son provisionales (sirven para probar la simulación con hilos); las
- * pantallas definitivas se montan sobre este mismo patrón.
+ * Al arrancar carga desde los JSON la simulación que comparten todas las pantallas ({@link AppContext})
+ * y se la entrega a cada ventana que abre. Cada ciclo del hilo de simulación avanza un segundo esa
+ * simulación (los vehículos en camino se mueven por su ruta).
  * </p>
  */
 public class MainController {
@@ -36,10 +38,12 @@ public class MainController {
     private Label simulationLabel;
 
     private SimulationRunner runner;
+    /** Last cycle of the runner that already moved the shared simulation one second. */
+    private int lastTickedCycle;
 
     @FXML
     private void initialize() {
-        statusLabel.setText("Sistema listo");
+        statusLabel.setText(loadSharedSimulation());
         try {
             // Listas vacías mientras no exista el escenario real (se reemplazan al integrar los paquetes).
             EventManager events = new EventManager(new LinkedList<Incident>(), new LinkedList<Vehicle>());
@@ -48,6 +52,7 @@ public class MainController {
                 @Override
                 public void onUpdate(SimulationSnapshot snapshot) {
                     simulationLabel.setText(snapshot.toStatusText());
+                    advanceSharedSimulation(snapshot.getCycle());
                 }
 
                 @Override
@@ -62,6 +67,44 @@ public class MainController {
     }
 
     /**
+     * Loads the simulation shared by every screen from the JSON files (RF-15). If a file is invalid the
+     * error is shown and the screens open with their own example data, so the application keeps running.
+     *
+     * @return the text for the status label
+     */
+    private String loadSharedSimulation() {
+        try {
+            SimulationSystem system = AppContext.load();
+            return "Sistema listo: mapa " + system.getMap().getWidth() + "x" + system.getMap().getHeight()
+                    + " y " + system.getVehicleManager().getAllVehicles().size()
+                    + " vehículos cargados desde los archivos JSON";
+        } catch (SGMMSException e) {
+            return "No se pudo cargar la configuración JSON (" + e.getMessage()
+                    + "). Las pantallas usan datos de ejemplo.";
+        }
+    }
+
+    /**
+     * Each new cycle of the simulation thread is one second of the city: the vehicles en route advance
+     * one segment and start the attention when they arrive (SimulationSystem.tick). It runs on the JavaFX
+     * thread; the methods of the model are synchronized, so the generator thread can use it at the same time.
+     */
+    private void advanceSharedSimulation(int cycle) {
+        SimulationSystem system = AppContext.get();
+        if (system == null || cycle <= lastTickedCycle) {
+            return;
+        }
+        try {
+            while (lastTickedCycle < cycle) {
+                system.tick();
+                lastTickedCycle++;
+            }
+        } catch (SGMMSException e) {
+            statusLabel.setText("Error al avanzar la simulación: " + e.getMessage());
+        }
+    }
+
+    /**
      * Opens the "Vehículos" screen in its own window. When the window closes, its refresh timer stops.
      * If the FXML cannot be loaded the error is shown in the status label and the main screen keeps working.
      */
@@ -72,6 +115,10 @@ public class MainController {
                     new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/vehicle-view.fxml"));
             javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
             VehicleController vehicleScreen = loader.getController();
+            SimulationSystem system = AppContext.get();
+            if (system != null) {
+                vehicleScreen.setVehicleManager(system.getVehicleManager());
+            }
             javafx.stage.Stage stage = new javafx.stage.Stage();
             stage.setTitle("SGMMS - Vehículos");
             stage.setScene(scene);
@@ -98,6 +145,7 @@ public class MainController {
                     new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/scenario-view.fxml"));
             javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
             ScenarioController scenarioScreen = loader.getController();
+            scenarioScreen.setSystem(AppContext.get());
             javafx.stage.Stage stage = new javafx.stage.Stage();
             stage.setTitle("SGMMS - Escenarios");
             stage.setScene(scene);
@@ -125,6 +173,7 @@ public class MainController {
                     new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/incident-view.fxml"));
             javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
             IncidentController incidentScreen = loader.getController();
+            incidentScreen.setSystem(AppContext.get());
             javafx.stage.Stage stage = new javafx.stage.Stage();
             stage.setTitle("SGMMS - Incidentes");
             stage.setScene(scene);
@@ -155,6 +204,10 @@ public class MainController {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/incident-tree-view.fxml"));
             Scene scene = new Scene(loader.load());
             IncidentTreeController treeController = loader.getController();
+            SimulationSystem system = AppContext.get();
+            if (system != null) {
+                treeController.setIncidentManager(system.getIncidentManager());
+            }
             Stage stage = new Stage();
             stage.setTitle("SGMMS - Árbol de incidentes");
             stage.setScene(scene);
@@ -190,6 +243,10 @@ public class MainController {
                     new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/statistics-view.fxml"));
             javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
             StatisticsController statistics = loader.getController();
+            SimulationSystem system = AppContext.get();
+            if (system != null) {
+                statistics.setIncidentManager(system.getIncidentManager());
+            }
             javafx.stage.Stage stage = new javafx.stage.Stage();
             stage.setTitle("SGMMS - Estadísticas");
             stage.setScene(scene);

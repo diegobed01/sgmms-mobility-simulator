@@ -1,6 +1,7 @@
 package controller;
 
 import exceptions.IncidentNotFoundException;
+import exceptions.SGMMSException;
 import exceptions.InvalidIncidentException;
 import exceptions.InvalidStatusTransitionException;
 import exceptions.VehicleNotFoundException;
@@ -19,13 +20,17 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.util.Duration;
 import model.CityMap;
+import model.DispatchManager;
 import model.Incident;
 import model.IncidentManager;
 import model.IncidentStatus;
 import model.IncidentType;
 import model.Position;
+import model.ScoreResult;
 import model.Severity;
 import model.SimulationClock;
+import model.SimulationSystem;
+import model.Vehicle;
 import model.VehicleManager;
 import model.VehicleType;
 import view.IncidentFormatter;
@@ -35,6 +40,11 @@ import java.util.function.Function;
 /**
  * Controller of the "Incidentes" screen (APO II, Entrega 3): register an incident, look it up by ID and
  * update its state, vehicle and resolution time. The table lists the active incidents.
+ * <p>
+ * The dispatch panel proposes a vehicle, assigns it, starts and finishes the attention and attends the
+ * most urgent incident through {@link DispatchActions}. With the shared simulation ({@link #setSystem})
+ * the screen sees the same incidents and vehicles as the other windows and the resolution adds points.
+ * </p>
  * <p>
  * MVC: the model is {@link IncidentManager}; the view is the FXML plus {@link IncidentFormatter}; this
  * class only reads the form ({@link IncidentForm}), calls the model and shows the answer.
@@ -108,12 +118,16 @@ public class IncidentController {
     private Label messageLabel;
 
     private IncidentManager incidents;
+    private DispatchActions actions;
     private Incident current;
     private Timeline autoRefresh;
 
     @FXML
     private void initialize() {
-        incidents = createDefaultManager();
+        CityMap map = new CityMap(DEFAULT_GRID);
+        VehicleManager vehicles = createDefaultVehicles(map);
+        incidents = new IncidentManager(map, new SimulationClock(), vehicles);
+        actions = new DispatchActions(new DispatchManager(incidents, vehicles));
 
         typeBox.setItems(FXCollections.observableArrayList(IncidentType.values()));
         typeBox.getSelectionModel().selectFirst();
@@ -141,6 +155,18 @@ public class IncidentController {
         autoRefresh.setCycleCount(Animation.INDEFINITE);
         autoRefresh.play();
         refresh();
+    }
+
+    /**
+     * Connects the screen to the simulation shared by every window: its incidents, its vehicles and its
+     * dispatch (route on the graph and score). Null keeps the data of this screen.
+     */
+    public void setSystem(SimulationSystem system) {
+        if (system != null) {
+            setIncidentManager(system.getIncidentManager());
+            actions = new DispatchActions(system);
+            refresh();
+        }
     }
 
     /** Uses the IncidentManager of the running simulation instead of the one of this screen. */
@@ -213,6 +239,91 @@ public class IncidentController {
         refresh();
     }
 
+    // ------------------------------------------------------------------ dispatch panel
+
+    @FXML
+    private void onSuggest() {
+        if (requireSelection()) {
+            try {
+                Vehicle candidate = actions.suggest(current.getId());
+                vehicleField.setText(candidate.getId());
+                showOk("Vehículo sugerido para " + current.getId() + ": " + candidate.getId() + " ("
+                        + candidate.getType() + " en " + IncidentFormatter.position(candidate.getPosition())
+                        + "). Pulsa Asignar para confirmar.");
+            } catch (SGMMSException e) {
+                showError(e.getMessage());
+            }
+        }
+    }
+
+    @FXML
+    private void onAssign() {
+        if (requireSelection()) {
+            try {
+                String vehicleId = vehicleField.getText();
+                actions.assign(vehicleId, current.getId());
+                vehicleField.clear();
+                showOk("Vehículo " + vehicleId.trim() + " asignado a " + current.getId() + ": va en camino.");
+                select(incidents.findIncidentById(current.getId()));
+            } catch (SGMMSException e) {
+                showError(e.getMessage());
+            }
+        }
+        refresh();
+    }
+
+    @FXML
+    private void onStartAttention() {
+        if (requireSelection()) {
+            try {
+                actions.startAttention(current.getId());
+                showOk("Atención iniciada: " + current.getId() + " está en proceso.");
+                select(incidents.findIncidentById(current.getId()));
+            } catch (SGMMSException e) {
+                showError(e.getMessage());
+            }
+        }
+        refresh();
+    }
+
+    @FXML
+    private void onResolve() {
+        if (requireSelection()) {
+            try {
+                String id = current.getId();
+                ScoreResult score = actions.resolve(id);
+                showOk("Incidente " + id + " resuelto; el vehículo queda disponible."
+                        + (score == null ? "" : " +" + score.getPoints() + " puntos (total " + score.getUpdatedScore() + ")."));
+                current = null;
+                detailLabel.setText("");
+            } catch (SGMMSException e) {
+                showError(e.getMessage());
+            }
+        }
+        refresh();
+    }
+
+    @FXML
+    private void onAttendNext() {
+        try {
+            Incident attended = actions.attendNext();
+            select(attended);
+            showOk("Se atiende el incidente más prioritario: " + attended.getId() + " con el vehículo "
+                    + attended.getAssignedVehicleId() + ".");
+        } catch (SGMMSException e) {
+            showError(e.getMessage());
+        }
+        refresh();
+    }
+
+    private boolean requireSelection() {
+        if (current == null) {
+            showError("Selecciona un incidente de la tabla o búscalo por su ID.");
+            return false;
+        }
+        return true;
+    }
+
     /** Runs on the JavaFX thread: repaints the table with a copy of the active incidents. */
     private void refresh() {
         Incident selected = incidentTable.getSelectionModel().getSelectedItem();
@@ -229,7 +340,8 @@ public class IncidentController {
         }
         int active = incidentTable.getItems().size();
         summaryLabel.setText("Activos: " + active + "  |  Pendientes: " + pending
-                + "  |  En proceso: " + (active - pending));
+                + "  |  En proceso: " + (active - pending)
+                + (actions != null && actions.isShared() ? "  |  Puntaje del operador: " + actions.getScore() : ""));
         if (current != null) {
             detailLabel.setText(IncidentFormatter.detail(current));
         }
@@ -250,14 +362,13 @@ public class IncidentController {
         messageLabel.setText(message);
     }
 
-    /** Manager of this screen while it is not connected to the simulation: the city map and 3 vehicles. */
-    private static IncidentManager createDefaultManager() {
-        CityMap map = new CityMap(DEFAULT_GRID);
+    /** Vehicles of this screen while it is not connected to the simulation: the city map and 3 vehicles. */
+    private static VehicleManager createDefaultVehicles(CityMap map) {
         VehicleManager vehicles = new VehicleManager(map);
         vehicles.registerVehicle("PAT-01", VehicleType.PATROL, new Position(5, 3));
         vehicles.registerVehicle("AMB-01", VehicleType.AMBULANCE, new Position(4, 6));
         vehicles.registerVehicle("BOM-01", VehicleType.FIRE_TRUCK, new Position(9, 0));
-        return new IncidentManager(map, new SimulationClock(), vehicles);
+        return vehicles;
     }
 
     private static ReadOnlyStringWrapper text(String value) {
