@@ -118,6 +118,47 @@ public class IncidentManager implements IncidentLookup {
     }
 
     /**
+     * Puts back an incident recovered from a saved simulation (RF-16), with its ID, state, vehicle and
+     * times. A PENDING incident without vehicle goes back to the dispatch queue; a resolved one is only
+     * kept in the hash table. The ID counter moves past its number so new IDs are never repeated.
+     * <p>Time: O(log n) average (tree and heap insertion). Space: O(1).</p>
+     *
+     * @throws InvalidIncidentException if the incident is null or its ID is already registered
+     */
+    public synchronized void restoreIncident(Incident incident) throws InvalidIncidentException {
+        if (incident == null) {
+            throw new InvalidIncidentException("No se puede recuperar un incidente nulo.");
+        }
+        if (incidentsById.containsKey(incident.getId())) {
+            throw new InvalidIncidentException("El incidente " + incident.getId() + " ya está registrado.");
+        }
+        incidentsById.put(incident.getId(), incident);
+        if (incident.getStatus() != IncidentStatus.RESOLVED) {
+            activeTree.insert(incident);
+            attentionQueue.insert(incident);
+            if (incident.getStatus() == IncidentStatus.PENDING && incident.getAssignedVehicleId() == null) {
+                dispatchQueue.enqueue(incident);
+            }
+        }
+        try {
+            int number = Integer.parseInt(incident.getId().substring(incident.getId().indexOf('-') + 1));
+            nextIdNumber = Math.max(nextIdNumber, number + 1);
+        } catch (NumberFormatException | StringIndexOutOfBoundsException e) {
+            // an ID without number does not move the counter
+        }
+    }
+
+    /** @return the number that the next registered incident will use (INC-n). */
+    public synchronized int getNextIdNumber() {
+        return nextIdNumber;
+    }
+
+    /** Moves the ID counter forward (never back), to continue a saved simulation. */
+    public synchronized void advanceNextIdNumber(int next) {
+        nextIdNumber = Math.max(nextIdNumber, next);
+    }
+
+    /**
      * Finds an incident (active or resolved) by its ID.
      * <p>Time: best O(1), average O(1), worst O(n) (hash table with chaining). Space: O(1).</p>
      *

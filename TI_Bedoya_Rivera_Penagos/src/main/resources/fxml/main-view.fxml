@@ -5,6 +5,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
 
 <BorderPane xmlns="http://javafx.com/javafx/21"
             xmlns:fx="http://javafx.com/fxml/1"
@@ -17,19 +18,30 @@
         <Label fx:id="statusLabel" text="SGMMS"/>
     </top>
     <center>
-        <Label fx:id="simulationLabel" text="" wrapText="true"/>
+        <VBox spacing="10">
+            <Label fx:id="simulationLabel" text="" wrapText="true"/>
+            <Label fx:id="lastActionLabel" text="" wrapText="true"/>
+        </VBox>
     </center>
     <bottom>
-        <HBox spacing="8">
-            <Button text="Estadísticas" onAction="#onOpenStatistics"/>
-            <Button text="Iniciar" onAction="#onStart"/>
-            <Button text="Escenarios" onAction="#onOpenScenarios"/>
-            <Button text="Pausar" onAction="#onPause"/>
-            <Button text="Vehículos" onAction="#onOpenVehicles"/>
-            <Button text="Reanudar" onAction="#onResume"/>
-            <Button text="Incidentes" onAction="#onOpenIncidents"/>
-            <Button text="Detener" onAction="#onStop"/>
-            <Button text="Árbol de incidentes" onAction="#onOpenIncidentTree"/>
-        </HBox>
+        <VBox spacing="8">
+            <HBox spacing="8">
+                <Button text="Iniciar" onAction="#onStart"/>
+                <Button text="Pausar" onAction="#onPause"/>
+                <Button text="Reanudar" onAction="#onResume"/>
+                <Button text="Detener" onAction="#onStop"/>
+            </HBox>
+            <HBox spacing="8">
+                <Button text="Incidentes" onAction="#onOpenIncidents"/>
+                <Button text="Vehículos" onAction="#onOpenVehicles"/>
+                <Button text="Escenarios" onAction="#onOpenScenarios"/>
+                <Button text="Estadísticas" onAction="#onOpenStatistics"/>
+                <Button text="Árbol de incidentes" onAction="#onOpenIncidentTree"/>
+            </HBox>
+            <HBox spacing="8">
+                <Button text="Guardar simulación" onAction="#onSave"/>
+                <Button text="Cargar simulación" onAction="#onLoad"/>
+            </HBox>
+        </VBox>
     </bottom>
 </BorderPane>

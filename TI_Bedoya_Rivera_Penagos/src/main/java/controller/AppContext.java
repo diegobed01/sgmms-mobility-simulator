@@ -2,6 +2,9 @@ package controller;
 
 import exceptions.InvalidConfigurationException;
 import exceptions.SGMMSException;
+import model.ConfigLoader;
+import model.PersistenceManager;
+import model.SimulationState;
 import model.SimulationSystem;
 
 import java.io.File;
@@ -69,6 +72,36 @@ public final class AppContext {
     public static synchronized void set(SimulationSystem newSystem) {
         system = newSystem;
         loadError = null;
+    }
+
+    /**
+     * Saves the shared simulation with Java serialization (RF-16): incidents, vehicles, clock and score.
+     *
+     * @return the path of the saved file
+     * @throws exceptions.PersistenceException if there is no simulation or the file cannot be written
+     */
+    public static synchronized String save(String path) {
+        if (system == null) {
+            throw new exceptions.PersistenceException("No hay una simulación cargada para guardar.");
+        }
+        return new PersistenceManager().saveState(system.toState(), path);
+    }
+
+    /**
+     * Continues a simulation saved with {@link #save}: the city (map, routes and graph) is read again from
+     * the JSON files and the saved incidents, vehicles, clock and score are put back. The recovered
+     * simulation replaces the shared one; if anything fails, the current one is kept.
+     *
+     * @return the recovered simulation
+     * @throws SGMMSException if the file does not exist, is damaged or the configuration cannot be read
+     */
+    public static synchronized SimulationSystem loadSaved(String path) {
+        SimulationState state = new PersistenceManager().loadState(path);
+        SimulationSystem recovered = SimulationSystem.fromSaved(new ConfigLoader().loadAll(resource("map.json"),
+                resource("routes.json"), resource("vehicles.json")), state);
+        system = recovered;
+        loadError = null;
+        return recovered;
     }
 
     /** @return the message of the last failed load, or null. */

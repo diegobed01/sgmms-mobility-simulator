@@ -4,6 +4,7 @@ import exceptions.EmptyStructureException;
 import exceptions.IncidentNotFoundException;
 import exceptions.InvalidAssignmentException;
 import exceptions.InvalidConfigurationException;
+import exceptions.InvalidIncidentException;
 import exceptions.InvalidMapException;
 import exceptions.InvalidStatusTransitionException;
 import model.structures.LinkedList;
@@ -39,7 +40,14 @@ public class SimulationSystem {
     private final EmergencyCorridorService corridors;
     private final Operator operator;
     private final VehicleMover mover;
+    /** Movements and management actions of the operator (RF-17). */
+    private final OperatorHistory history = new OperatorHistory();
+    /** Collisions between vehicles and congested zones that become accidents (RF-4). */
+    private final AccidentDetector accidentDetector;
     private ScoreResult lastScore;
+
+    /** Maximum number of vehicles in a 3 x 3 zone before it counts as critical congestion. */
+    public static final int ZONE_VEHICLE_LIMIT = 3;
 
     /**
      * Builds and connects every component.
@@ -60,7 +68,7 @@ public class SimulationSystem {
         for (Vehicle v : config.getVehicles()) {
             vehicles.registerVehicle(v.getId(), v.getType(), v.getPosition());
         }
-        this.operator = new Operator(map, network.getMonitoringCenter());
+        this.operator = new Operator(map, network.getMonitoringCenter(), history);
         this.incidents = new IncidentManager(map, clock, vehicles);
         this.dispatch = new DispatchManager(incidents, vehicles);
         dispatch.setEventQueue(events);
@@ -69,6 +77,48 @@ public class SimulationSystem {
                 resolved, operator, dispatch.getDispatchRecord(resolved.getId())));
         this.corridors = new EmergencyCorridorService(network);
         this.mover = new VehicleMover(new RouteManager(map));
+        this.accidentDetector = new AccidentDetector(map, ZONE_VEHICLE_LIMIT, network);
+    }
+
+    /**
+     * Continues a saved simulation (RF-16): builds the city from the configuration (map, routes and
+     * graph come from the JSON files) and puts back the saved vehicles, incidents, clock and score.
+     * <p>Time: O(v + i log i). Space: O(V² + v + i).</p>
+     *
+     * @throws InvalidConfigurationException if the configuration or the state is missing
+     */
+    public static SimulationSystem fromSaved(SimulationConfig config, SimulationState state)
+            throws InvalidConfigurationException {
+        if (state == null) {
+            throw new InvalidConfigurationException("No hay un estado guardado para continuar la simulación.");
+        }
+        SimulationSystem system = new SimulationSystem(config);
+        system.clock.setSeconds(state.getCycle());
+        for (Vehicle vehicle : state.getVehicles()) {
+            system.vehicles.restoreVehicle(vehicle);
+        }
+        for (Incident incident : state.getActiveIncidents()) {
+            system.incidents.restoreIncident(incident);
+        }
+        system.incidents.advanceNextIdNumber(state.getNextIdCounter());
+        system.operator.addScore(state.getScore());
+        system.history.recordAction(new OperatorAction(ActionType.MOVEMENT,
+                "Simulación recuperada en el segundo " + state.getCycle()));
+        return system;
+    }
+
+    /**
+     * Everything needed to continue later (RF-16): score, current second, next incident ID, active
+     * incidents and vehicles. Time O(i + v). Space O(i + v).
+     */
+    public synchronized SimulationState toState() {
+        SimulationState state = new SimulationState();
+        state.setScore(operator.getScore());
+        state.setCycle(clock.getSeconds());
+        state.setNextIdCounter(incidents.getNextIdNumber());
+        state.setActiveIncidents(incidents.getActiveIncidents());
+        state.setVehicles(vehicles.getAllVehicles());
+        return state;
     }
 
     /**
@@ -100,12 +150,90 @@ public class SimulationSystem {
      * @throws InvalidAssignmentException if no vehicle can reach and attend the most urgent incident
      */
     public synchronized Incident dispatchNext() throws EmptyStructureException, InvalidAssignmentException {
-        return dispatch.attendNext();
+        Incident attended = dispatch.attendNext();
+        record(ActionType.ASSIGN_VEHICLE, attended.getId(), attended.getAssignedVehicleId());
+        return attended;
     }
 
     /** Manual dispatch chosen by the operator (it may be a worse vehicle than the suggested one). */
     public synchronized boolean assign(String vehicleId, String incidentId) {
-        return dispatch.assignVehicle(vehicleId, incidentId, true);
+        boolean assigned = dispatch.assignVehicle(vehicleId, incidentId, true);
+        if (assigned) {
+            record(ActionType.ASSIGN_VEHICLE, incidentId, vehicleId);
+        }
+        return assigned;
+    }
+
+    /**
+     * The operator starts the attention by hand (the vehicle arrived): the incident goes IN_PROGRESS.
+     *
+     * @throws IncidentNotFoundException        if the incident does not exist
+     * @throws InvalidStatusTransitionException if it has no vehicle or is not PENDING
+     */
+    public synchronized void startAttention(String incidentId)
+            throws IncidentNotFoundException, InvalidStatusTransitionException {
+        dispatch.startAttention(incidentId);
+        record(ActionType.START_ATTENTION, incidentId, incidents.findIncidentById(incidentId).getAssignedVehicleId());
+    }
+
+    /**
+     * Collisions of this second (RF-4): every accident found by the {@link AccidentDetector} (two vehicles
+     * in the same cell, a congested zone or two routes crossing a main road at the same time) is registered
+     * as an ACCIDENT, unless there already is an active accident in that cell. Severity: same cell HIGH,
+     * congestion MEDIUM, risky crossing LOW.
+     * <p>Time: O(n² + Z·n + r²) of the detector plus O(a·i) to skip repeated accidents. Space: O(a).</p>
+     *
+     * @return the accidents registered now (empty if none)
+     */
+    public synchronized LinkedList<Incident> detectCollisions() {
+        LinkedList<Incident> created = new LinkedList<>();
+        for (AccidentReport report : accidentDetector.detect(vehicles.getAllVehicles())) {
+            if (hasActiveAccidentAt(report.getPosition())) {
+                continue;
+            }
+            try {
+                created.addLast(incidents.registerIncident(IncidentType.ACCIDENT, report.getPosition(),
+                        severityOf(report.getCriterion()), "Colisión: " + report.getDescription()));
+            } catch (InvalidIncidentException e) {
+                // a position that cannot hold an incident is skipped; the others are still registered
+            }
+        }
+        return created;
+    }
+
+    private boolean hasActiveAccidentAt(Position position) {
+        for (Incident incident : incidents.getActiveIncidents()) {
+            if (incident.getType() == IncidentType.ACCIDENT && incident.getLocation().equals(position)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Severity severityOf(AccidentCriterion criterion) {
+        switch (criterion) {
+            case SAME_POSITION:
+                return Severity.HIGH;
+            case CRITICAL_CONGESTION:
+                return Severity.MEDIUM;
+            default:
+                return Severity.LOW;
+        }
+    }
+
+    private void record(ActionType type, String incidentId, String vehicleId) {
+        history.recordAction(new OperatorAction(type, incidentId, vehicleId, clock.getSeconds()));
+    }
+
+    /** @return the history of movements and actions of the operator (RF-17). */
+    public OperatorHistory getHistory() {
+        return history;
+    }
+
+    /** @return the last action of the operator in words, or a message if there is none yet. */
+    public synchronized String getLastActionText() {
+        return history.getSize() == 0 ? "Todavía no hay acciones del operador."
+                : history.getLastAction().getDescription();
     }
 
     /**
@@ -139,7 +267,8 @@ public class SimulationSystem {
      */
     public synchronized ScoreResult resolve(String incidentId)
             throws IncidentNotFoundException, InvalidStatusTransitionException {
-        dispatch.resolveIncident(incidentId);
+        Incident resolved = dispatch.resolveIncident(incidentId);
+        record(ActionType.RESOLVE_INCIDENT, incidentId, resolved.getAssignedVehicleId());
         return lastScore;
     }
 
