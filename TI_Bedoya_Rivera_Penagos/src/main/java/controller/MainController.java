@@ -1,20 +1,26 @@
 package controller;
 
 import exceptions.SGMMSException;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.stage.FileChooser;
 import javafx.stage.Stage;
+import javafx.util.Duration;
 
+import java.io.File;
 import java.io.IOException;
 import model.EventManager;
 import model.Incident;
 import model.SimulationController;
 import model.SimulationOrder;
 import model.SimulationSystem;
-import model.Vehicle;
 import model.structures.LinkedList;
+import model.Vehicle;
 
 /**
  * Controlador de la pantalla inicial. Conecta el modelo (SimulationController y EventManager) con la
@@ -23,7 +29,11 @@ import model.structures.LinkedList;
  * <p>
  * Al arrancar carga desde los JSON la simulación que comparten todas las pantallas ({@link AppContext})
  * y se la entrega a cada ventana que abre. Cada ciclo del hilo de simulación avanza un segundo esa
- * simulación (los vehículos en camino se mueven por su ruta).
+ * simulación (los vehículos en camino se mueven por su ruta y los choques generan accidentes).
+ * </p>
+ * <p>
+ * También guarda y carga la simulación con serialización (botones Guardar y Cargar) y muestra la
+ * última acción del operador.
  * </p>
  */
 public class MainController {
@@ -37,9 +47,15 @@ public class MainController {
     @FXML
     private Label simulationLabel;
 
+    @FXML
+    private Label lastActionLabel;
+
     private SimulationRunner runner;
     /** Last cycle of the runner that already moved the shared simulation one second. */
     private int lastTickedCycle;
+    /** Windows opened from this menu; they are closed when another simulation is loaded. */
+    private final LinkedList<Stage> openWindows = new LinkedList<>();
+    private Timeline lastActionRefresh;
 
     @FXML
     private void initialize() {
@@ -64,6 +80,80 @@ public class MainController {
         } catch (SGMMSException e) {
             statusLabel.setText("No se pudo preparar la simulación: " + e.getMessage());
         }
+        lastActionRefresh = new Timeline(new KeyFrame(Duration.seconds(1), event -> showLastAction()));
+        lastActionRefresh.setCycleCount(Animation.INDEFINITE);
+        lastActionRefresh.play();
+        showLastAction();
+    }
+
+    /** Shows the last action of the operator (RF-17); it runs every second on the JavaFX thread. */
+    private void showLastAction() {
+        SimulationSystem system = AppContext.get();
+        if (lastActionLabel != null) {
+            lastActionLabel.setText(system == null ? "" : "Última acción: " + system.getLastActionText()
+                    + "  |  Acciones registradas: " + system.getHistory().getSize());
+        }
+    }
+
+    /**
+     * Saves the shared simulation in a file chosen by the user (Java serialization, RF-16). If it fails,
+     * the reason is shown and the simulation keeps running.
+     */
+    @FXML
+    private void onSave() {
+        File file = chooseFile(true);
+        if (file == null) {
+            return;
+        }
+        try {
+            statusLabel.setText("Simulación guardada en " + AppContext.save(file.getAbsolutePath()));
+        } catch (SGMMSException e) {
+            statusLabel.setText(e.getMessage());
+        }
+    }
+
+    /**
+     * Continues a saved simulation. The open windows are closed, because they show the previous one; when
+     * they are opened again they receive the recovered simulation.
+     */
+    @FXML
+    private void onLoad() {
+        File file = chooseFile(false);
+        if (file == null) {
+            return;
+        }
+        try {
+            SimulationSystem recovered = AppContext.loadSaved(file.getAbsolutePath());
+            closeOpenWindows();
+            lastTickedCycle = runner == null ? 0 : runner.getSnapshot().getCycle();
+            statusLabel.setText("Simulación recuperada: " + recovered.getIncidentManager().getActiveIncidentCount()
+                    + " incidentes activos y puntaje " + recovered.getOperator().getScore()
+                    + ". Abre de nuevo las pantallas para verla.");
+            showLastAction();
+        } catch (SGMMSException e) {
+            statusLabel.setText(e.getMessage());
+        }
+    }
+
+    private File chooseFile(boolean save) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle(save ? "Guardar simulación" : "Cargar simulación");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Simulación SGMMS (*.ser)", "*.ser"));
+        chooser.setInitialFileName("simulacion.ser");
+        javafx.stage.Window owner = statusLabel.getScene() == null ? null : statusLabel.getScene().getWindow();
+        return save ? chooser.showSaveDialog(owner) : chooser.showOpenDialog(owner);
+    }
+
+    private void showWindow(Stage stage) {
+        openWindows.addLast(stage);
+        stage.show();
+    }
+
+    private void closeOpenWindows() {
+        for (Stage stage : openWindows) {
+            stage.close(); // closing fires setOnHidden, which stops the timers and threads of the screen
+        }
+        openWindows.clear();
     }
 
     /**
@@ -99,6 +189,11 @@ public class MainController {
                 system.tick();
                 lastTickedCycle++;
             }
+            LinkedList<Incident> accidents = system.detectCollisions();
+            if (!accidents.isEmpty()) {
+                statusLabel.setText("Colisión en " + accidents.getFirst().getLocation() + ": se registró el accidente "
+                        + accidents.getFirst().getId() + (accidents.size() > 1 ? " y " + (accidents.size() - 1) + " más." : "."));
+            }
         } catch (SGMMSException e) {
             statusLabel.setText("Error al avanzar la simulación: " + e.getMessage());
         }
@@ -123,7 +218,7 @@ public class MainController {
             stage.setTitle("SGMMS - Vehículos");
             stage.setScene(scene);
             stage.setOnHidden(event -> vehicleScreen.stop());
-            stage.show();
+            showWindow(stage);
         } catch (java.io.IOException | RuntimeException e) {
             statusLabel.setText("No se pudo abrir la pantalla de vehículos: " + e.getMessage());
         }
@@ -150,7 +245,7 @@ public class MainController {
             stage.setTitle("SGMMS - Escenarios");
             stage.setScene(scene);
             stage.setOnHidden(event -> scenarioScreen.stop());
-            stage.show();
+            showWindow(stage);
         } catch (java.io.IOException | RuntimeException e) {
             statusLabel.setText("No se pudo abrir la pantalla de escenarios: " + e.getMessage());
         }
@@ -178,7 +273,7 @@ public class MainController {
             stage.setTitle("SGMMS - Incidentes");
             stage.setScene(scene);
             stage.setOnHidden(event -> incidentScreen.stop());
-            stage.show();
+            showWindow(stage);
         } catch (java.io.IOException | RuntimeException e) {
             statusLabel.setText("No se pudo abrir la pantalla de incidentes: " + e.getMessage());
         }
@@ -212,7 +307,7 @@ public class MainController {
             stage.setTitle("SGMMS - Árbol de incidentes");
             stage.setScene(scene);
             stage.setOnHidden(event -> treeController.stop());
-            stage.show();
+            showWindow(stage);
         } catch (IOException | RuntimeException e) {
             statusLabel.setText("No se pudo abrir el árbol de incidentes: " + e.getMessage());
         }
@@ -251,7 +346,7 @@ public class MainController {
             stage.setTitle("SGMMS - Estadísticas");
             stage.setScene(scene);
             stage.setOnHidden(event -> statistics.stop());
-            stage.show();
+            showWindow(stage);
         } catch (java.io.IOException | RuntimeException e) {
             statusLabel.setText("No se pudo abrir la pantalla de estadísticas: " + e.getMessage());
         }

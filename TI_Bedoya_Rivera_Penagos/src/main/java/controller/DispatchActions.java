@@ -82,7 +82,12 @@ public class DispatchActions {
      * when the vehicle reaches the incident.)
      */
     public void startAttention(String incidentId) {
-        dispatch.startAttention(IncidentForm.requiredId(incidentId, "incidente"));
+        String incident = IncidentForm.requiredId(incidentId, "incidente");
+        if (system != null) {
+            system.startAttention(incident);
+        } else {
+            dispatch.startAttention(incident);
+        }
     }
 
     /**

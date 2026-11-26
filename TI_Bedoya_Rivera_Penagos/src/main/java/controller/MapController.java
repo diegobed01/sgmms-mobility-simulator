@@ -12,6 +12,7 @@ import javafx.fxml.FXML;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
@@ -71,6 +72,18 @@ public class MapController {
 
     @FXML
     private CheckBox corridorsCheck;
+
+    @FXML
+    private TextField originField;
+
+    @FXML
+    private TextField destinationField;
+
+    @FXML
+    private Label mobilityLabel;
+
+    /** Simulation shared with the other windows, used by the mobility query; null with provisional data. */
+    private SimulationSystem system;
 
     private final MapRenderer renderer = new MapRenderer();
     private CityMap map;
@@ -180,6 +193,38 @@ public class MapController {
             return;
         }
         messageLabel.setText(buildSnapshot().describeCell(new Position(column, row)));
+        if (originField != null) {
+            // the clicked cell fills the mobility query: first the origin, then the destination
+            TextField target = originField.getText().isBlank() || !destinationField.getText().isBlank()
+                    ? originField : destinationField;
+            if (target == originField) {
+                destinationField.clear();
+            }
+            target.setText(column + "," + row);
+        }
+    }
+
+    /**
+     * Mobility query (RF-11): distance, estimated response time and least-cost route between the two
+     * cells of the fields. A wrong cell shows the reason and the map keeps working.
+     */
+    @FXML
+    private void onMobilityQuery() {
+        try {
+            mobilityLabel.setStyle("-fx-text-fill: #188038;");
+            mobilityLabel.setText(MobilityQuery.describe(system, MobilityQuery.parse(originField.getText(), "origen"),
+                    MobilityQuery.parse(destinationField.getText(), "destino")));
+        } catch (SGMMSException e) {
+            mobilityLabel.setStyle("-fx-text-fill: #c5221f;");
+            mobilityLabel.setText(e.getMessage());
+        }
+    }
+
+    @FXML
+    private void onClearQuery() {
+        originField.clear();
+        destinationField.clear();
+        mobilityLabel.setText("");
     }
 
     /**
@@ -192,6 +237,7 @@ public class MapController {
         if (system == null) {
             return;
         }
+        this.system = system;
         map = system.getMap();
         operator = system.getOperator();
         keyHandler = new OperatorKeyHandler(operator);
