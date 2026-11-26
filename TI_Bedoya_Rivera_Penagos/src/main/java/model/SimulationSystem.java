@@ -285,7 +285,8 @@ public class SimulationSystem {
 
     /**
      * When an accident is resolved, the vehicles that crashed there can move again. The ones still standing
-     * on the accident cell are moved to the closest free road cells next to it, so the road is clear; a
+     * on the accident cell, and the ambulance that attended it, are moved to the closest free road cells next
+     * to it (only through roads, never into a house, shop or obstacle), so the road is clear; a
      * vehicle that was going to an incident plans its route again from there. No vehicle is removed.
      * <p>Time: O(c·(W·H + v)) for c crashed vehicles on a W x H map, plus O(c·(V + E) log V) to replan.
      * Space: O(W·H) for the search.</p>
@@ -295,30 +296,71 @@ public class SimulationSystem {
         if (freed.isEmpty()) {
             return;
         }
+        String attendedBy = accident.getAssignedVehicleId();
+        if (attendedBy != null && !freed.contains(attendedBy)) {
+            freed.addLast(attendedBy); // the ambulance that attended the crash also leaves the road free
+        }
+        // first the vehicles that still have a call (they take the closest cells and plan their route), then
+        // the others, which park off those routes so nobody crashes again when the trip goes on
+        LinkedList<Vehicle> going = new LinkedList<>();
         for (String vehicleId : freed) {
             Vehicle vehicle = vehicles.findVehicleById(vehicleId);
-            if (vehicle.getPosition().equals(accident.getLocation())
-                    && vehicle.getStatus() != VehicleStatus.ATTENDING) {
-                Position free = closestFreeRoad(accident.getLocation());
-                if (free != null) {
-                    vehicle.setPosition(free);
-                }
-            }
             if (isEnRoute(vehicle)) {
+                moveAside(vehicle, accident.getLocation(), going);
                 replan(vehicle);
+                going.addLast(vehicle);
+            }
+        }
+        for (String vehicleId : freed) {
+            Vehicle vehicle = vehicles.findVehicleById(vehicleId);
+            if (!isEnRoute(vehicle)) {
+                moveAside(vehicle, accident.getLocation(), going);
             }
         }
         network.updateCongestion(vehicles.getAllVehicles());
     }
 
+    /** Moves the vehicle off the accident cell (a vehicle attending another incident there stays). */
+    private void moveAside(Vehicle vehicle, Position accident, LinkedList<Vehicle> going) {
+        if (!vehicle.getPosition().equals(accident) || vehicle.getStatus() == VehicleStatus.ATTENDING) {
+            return;
+        }
+        Position free = closestFreeRoad(accident, going);
+        if (free == null) {
+            free = closestFreeRoad(accident, new LinkedList<>()); // every free cell is on a route: take the closest
+        }
+        if (free != null) {
+            vehicle.setPosition(free);
+        }
+    }
+
+    /** Whether the cell is on the part of the route still ahead of the vehicle (its legs are straight lines). */
+    private static boolean isAhead(Position cell, Vehicle vehicle) {
+        Position previous = null;
+        for (Position step : vehicle.getPlannedRoute()) {
+            if (previous != null && between(cell.getX(), previous.getX(), step.getX())
+                    && between(cell.getY(), previous.getY(), step.getY())
+                    && (previous.getX() == step.getX() || previous.getY() == step.getY())) {
+                return true;
+            }
+            previous = step;
+        }
+        return false;
+    }
+
+    private static boolean between(int value, int a, int b) {
+        return value >= Math.min(a, b) && value <= Math.max(a, b);
+    }
+
     /**
-     * Closest road cell to {@code from} without vehicles or active incidents, searching outwards along the
-     * roads with BFS (the four cells next to the accident first).
+     * Closest road cell to {@code from} without vehicles or active incidents and outside the routes of
+     * {@code going}, searching outwards along the roads with BFS (the four cells next to the accident first).
+     * Only road cells are visited, so a vehicle never jumps over an obstacle nor ends inside a house or shop.
      * <p>Time: O(W·H·(v + i)). Space: O(W·H).</p>
      *
      * @return the cell, or null if every reachable road cell is taken
      */
-    private Position closestFreeRoad(Position from) {
+    private Position closestFreeRoad(Position from, LinkedList<Vehicle> going) {
         boolean[][] seen = new boolean[map.getHeight()][map.getWidth()];
         Queue<Position> pending = new Queue<>();
         pending.enqueue(from);
@@ -326,7 +368,7 @@ public class SimulationSystem {
         int[][] steps = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
         while (!pending.isEmpty()) {
             Position cell = pending.dequeue();
-            if (!cell.equals(from) && isFree(cell)) {
+            if (!cell.equals(from) && isFree(cell) && !onAnyRoute(cell, going)) {
                 return cell;
             }
             for (int[] step : steps) {
@@ -338,6 +380,15 @@ public class SimulationSystem {
             }
         }
         return null;
+    }
+
+    private static boolean onAnyRoute(Position cell, LinkedList<Vehicle> going) {
+        for (Vehicle vehicle : going) {
+            if (vehicle.getPlannedRoute() != null && isAhead(cell, vehicle)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isFree(Position cell) {

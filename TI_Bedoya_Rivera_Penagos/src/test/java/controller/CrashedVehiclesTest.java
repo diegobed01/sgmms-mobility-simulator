@@ -105,20 +105,25 @@ class CrashedVehiclesTest {
     }
 
     @Test
-    void resolvingTheAccident_movesBothVehiclesNextToIt_andFreesThem() {
+    void resolvingTheAccident_movesTheThreeVehiclesNextToIt_andFreesThem() {
         // Arrange
         Incident accident = crash();
         attend(accident);
+        Vehicle ambulance = system.getVehicleManager().findVehicleById(accident.getAssignedVehicleId());
 
         // Act
         system.resolve(accident.getId());
 
-        // Assert: both are on free road cells right next to the accident, not on it nor on each other
-        assertEquals(1, distance(CRASH, patrol.getPosition()));
-        assertEquals(1, distance(CRASH, fireTruck.getPosition()));
-        assertNotEquals(patrol.getPosition(), fireTruck.getPosition());
-        assertTrue(system.getNetwork().isDrivable(patrol.getPosition()));
-        assertTrue(system.getNetwork().isDrivable(fireTruck.getPosition()));
+        // Assert: the two crashed vehicles and the ambulance are on road cells right next to the accident,
+        // each one in its own cell, and the accident cell is free
+        Vehicle[] three = {patrol, fireTruck, ambulance};
+        for (int i = 0; i < three.length; i++) {
+            assertEquals(1, distance(CRASH, three[i].getPosition()), three[i].getId());
+            assertTrue(system.getNetwork().isDrivable(three[i].getPosition()), three[i].getId());
+            for (int j = i + 1; j < three.length; j++) {
+                assertNotEquals(three[i].getPosition(), three[j].getPosition());
+            }
+        }
         assertNotEquals(robbery.getLocation(), patrol.getPosition()); // the cell of the robbery is not "free"
         assertNull(system.getBlockingAccident("PAT-01"));
         assertNull(system.getBlockingAccident("BOM-02"));
@@ -186,34 +191,79 @@ class CrashedVehiclesTest {
         assertEquals(1, accidents);
     }
 
-    @Test
-    void crashedAmbulance_canAttendTheAccidentWhereItStands() {
-        // Arrange: PAT-01 goes down column 0 to a robbery at (1,7) and hits AMB-02 parked at (0,7)
-        Vehicle ambulance = system.getVehicleManager().findVehicleById("AMB-02");
+    /** PAT-01 goes down column 0 to a robbery at (1,7) and hits AMB-02 parked at (0,7). */
+    private Incident crashIntoAmbulance() {
         Incident other = system.reportIncident(IncidentType.ROBBERY, new Position(1, 7), Severity.LOW, "Robo");
         system.assign("PAT-01", other.getId());
         for (int s = 0; s < 4; s++) {
             system.tick();
         }
-        Incident accident = system.detectCollisions().getFirst();
+        for (Incident accident : system.detectCollisions()) {
+            if (accident.getDescription().contains("chocaron")) {
+                return accident;
+            }
+        }
+        return fail("PAT-01 no chocó con AMB-02");
+    }
+
+    @Test
+    void crashedAmbulance_doesNotAttendItsOwnAccident_theOtherOneComes() {
+        // Arrange
+        Incident accident = crashIntoAmbulance();
         assertEquals(new Position(0, 7), accident.getLocation());
 
-        // Act: the crashed ambulance does not have to move to attend it, so it is proposed
+        // Act
         Vehicle suggested = actions.suggest(accident.getId());
-        attend(accident);
-        system.resolve(accident.getId());
 
         // Assert
-        // (0,7) is a corner: its only free neighbour is (0,6) ((1,7) has the robbery), so the other vehicle
-        // goes to the next closest road cell
-        assertSame(ambulance, suggested);
-        int near = Math.min(distance(accident.getLocation(), ambulance.getPosition()),
-                distance(accident.getLocation(), patrol.getPosition()));
-        int far = Math.max(distance(accident.getLocation(), ambulance.getPosition()),
-                distance(accident.getLocation(), patrol.getPosition()));
-        assertEquals(1, near);
-        assertEquals(2, far);
-        assertNotEquals(ambulance.getPosition(), patrol.getPosition());
+        assertEquals("AMB-01", suggested.getId());
+        assertThrows(InvalidAssignmentException.class, () -> system.assign("AMB-02", accident.getId()));
+    }
+
+    @Test
+    void crashedAmbulance_waitsForTheOtherOne_evenIfItIsBusy() {
+        // Arrange: AMB-01 is already going to another accident
+        Incident first = system.reportIncident(IncidentType.ACCIDENT, new Position(9, 3), Severity.LOW, "Herido");
+        system.assign("AMB-01", first.getId());
+        Incident accident = crashIntoAmbulance();
+
+        // Act
+        Vehicle suggested = system.getDispatchManager().suggestVehicle(accident.getId());
+
+        // Assert: nobody is proposed now; AMB-01 will be proposed when it finishes
+        assertNull(suggested);
+    }
+
+    @Test
+    void twoAmbulancesCrashing_oneAttendsWhereItIs_andTheTripGoesOnWithoutCrashingAgain() {
+        // Arrange: PAT-01 leaves first; AMB-02 goes from (0,7) to a shop at (6,0) and hits AMB-01 at (5,0)
+        Incident robbery = system.reportIncident(IncidentType.ROBBERY, new Position(9, 3), Severity.LOW, "Robo");
+        system.assign("PAT-01", robbery.getId());
+        Incident injured = system.reportIncident(IncidentType.ACCIDENT, new Position(6, 0), Severity.LOW, "Herido");
+        system.assign("AMB-02", injured.getId());
+        Vehicle first = system.getVehicleManager().findVehicleById("AMB-01");
+        Vehicle second = system.getVehicleManager().findVehicleById("AMB-02");
+        for (int s = 0; s < 20 && system.getBlockingAccident("AMB-01") == null; s++) {
+            system.tick();
+        }
+        Incident crash = system.getIncidentManager().findIncidentById(system.getBlockingAccident("AMB-01"));
+        assertEquals(new Position(5, 0), crash.getLocation());
+
+        // Act: there is no other ambulance, so one of the crashed ones attends it without moving
+        Vehicle suggested = actions.suggest(crash.getId());
+        Position from = suggested.getPosition();
+        attend(crash);
+        system.resolve(crash.getId());
+        for (int s = 0; s < 10 && injured.getStatus() == IncidentStatus.PENDING; s++) {
+            system.tick();
+        }
+
+        // Assert
+        assertEquals(new Position(5, 0), from);
+        assertNotEquals(crash.getLocation(), first.getPosition());
+        assertNotEquals(first.getPosition(), second.getPosition());
+        assertEquals(IncidentStatus.IN_PROGRESS, injured.getStatus());
+        assertNull(system.getBlockingAccident("AMB-01"));
         assertNull(system.getBlockingAccident("AMB-02"));
     }
 
