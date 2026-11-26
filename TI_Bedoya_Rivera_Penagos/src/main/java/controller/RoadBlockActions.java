@@ -34,8 +34,10 @@ public final class RoadBlockActions {
             if (system.getNetwork().isBlocked(a, b)) {
                 return "La vía " + a + " - " + b + " ya estaba bloqueada. " + networkState(system);
             }
-            system.blockRoad(a, b);
-            return "Vía " + a + " - " + b + " bloqueada. " + networkState(system);
+            int rerouted = system.blockRoad(a, b);
+            String routes = rerouted == 0 ? "" : rerouted == 1 ? "1 vehículo en camino cambió de ruta. "
+                    : rerouted + " vehículos en camino cambiaron de ruta. ";
+            return "Vía " + a + " - " + b + " bloqueada. " + routes + networkState(system);
         }
     }
 

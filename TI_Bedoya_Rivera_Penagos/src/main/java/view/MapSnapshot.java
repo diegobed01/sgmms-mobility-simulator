@@ -25,6 +25,7 @@ public final class MapSnapshot {
     private final LinkedList<Vehicle> vehicles;
     private final LinkedList<Incident> incidents;
     private final LinkedList<Road> corridors;
+    private final LinkedList<Road> blockedRoads;
 
     /**
      * @param map       map to draw (null means nothing to draw)
@@ -35,6 +36,17 @@ public final class MapSnapshot {
      */
     public MapSnapshot(CityMap map, Position operator, LinkedList<Vehicle> vehicles,
                        LinkedList<Incident> incidents, LinkedList<Road> corridors) {
+        this(map, operator, vehicles, incidents, corridors, null);
+    }
+
+    /**
+     * Same as above plus the roads blocked by the operator (CyED RF31), drawn in red.
+     *
+     * @param blockedRoads blocked roads to draw, or null for none
+     */
+    public MapSnapshot(CityMap map, Position operator, LinkedList<Vehicle> vehicles,
+                       LinkedList<Incident> incidents, LinkedList<Road> corridors, LinkedList<Road> blockedRoads) {
+        this.blockedRoads = blockedRoads == null ? new LinkedList<>() : blockedRoads;
         this.map = map;
         this.operator = operator;
         this.vehicles = vehicles == null ? new LinkedList<>() : vehicles;
@@ -67,6 +79,10 @@ public final class MapSnapshot {
         return corridors;
     }
 
+    public LinkedList<Road> getBlockedRoads() {
+        return blockedRoads;
+    }
+
     /**
      * Text for the message bar when the user clicks a cell: kind of cell, vehicles and incidents on it.
      * <p>Time: O(v + i) for v vehicles and i incidents. Space: O(v + i) for the text.</p>
@@ -95,6 +111,11 @@ public final class MapSnapshot {
         }
         if (operator != null && operator.equals(position)) {
             text.append(" Operador aquí.");
+        }
+        for (Road road : blockedRoads) {
+            if (position.equals(road.getFrom()) || position.equals(road.getTo())) {
+                text.append(" Vía bloqueada: ").append(road.getFrom()).append(" - ").append(road.getTo()).append('.');
+            }
         }
         return text.toString();
     }

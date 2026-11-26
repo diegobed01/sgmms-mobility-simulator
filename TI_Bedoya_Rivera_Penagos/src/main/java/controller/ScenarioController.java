@@ -44,9 +44,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Controller of the "Escenarios" screen (RF-1 and RF-13, APO II Entrega 3). It shows the three scenarios
- * (Monitoring Center, Traffic Map, Incident Panel) in the same window and keeps the indicator bar on top
- * of all of them, so the indicators are visible in every scenario.
+ * Controller of the body of the main window (RF-1 and RF-13, APO II Entrega 3). It shows the three scenarios
+ * (Monitoring Center, Traffic Map, Incident Panel) and the tools (vehicles, statistics, incident tree) in the
+ * same window and keeps the indicator bar on top of all of them, so the indicators are visible everywhere
+ * and the operator never has to switch windows.
  * <ul>
  *   <li>Navigation: {@link ScenarioManager} decides; {@link FxScenarioLoader} draws. If a scenario cannot
  *   be loaded, the manager keeps the current one and the reason is shown in red.</li>
@@ -65,6 +66,9 @@ public class ScenarioController {
     private static final int MAX_ACTIVE_INCIDENTS = 12;
     private static final String SELECTED_STYLE = "-fx-background-color: #1a73e8; -fx-text-fill: white;";
     private static final String ERROR_STYLE = "-fx-text-fill: #c5221f;";
+    private static final String VEHICLES_FXML = "/fxml/vehicle-view.fxml";
+    private static final String STATISTICS_FXML = "/fxml/statistics-view.fxml";
+    private static final String TREE_FXML = "/fxml/incident-tree-view.fxml";
 
     /** Same city as the map screen. */
     private static final int[][] DEFAULT_GRID = {
@@ -95,7 +99,16 @@ public class ScenarioController {
     @FXML
     private Button incidentButton;
     @FXML
+    private Button vehiclesButton;
+    @FXML
+    private Button statisticsButton;
+    @FXML
+    private Button treeButton;
+    @FXML
     private Label messageLabel;
+
+    /** FXML of the tool shown in the center (vehicles, statistics, tree); null while a scenario is shown. */
+    private String currentTool;
 
     private final Label[] valueLabels = new Label[MonitoringFormatter.NAMES.length];
     /** Cards of the indicators computed on the city graph (CyED RF30 and RF33a). */
@@ -150,11 +163,28 @@ public class ScenarioController {
         vehicles = system.getVehicleManager();
         startGenerator(system.getMap());
         Scenario current = scenarios.getCurrentScenario();
-        if (current != Scenario.MONITORING_CENTER) {
+        if (currentTool != null) {
+            showTool(currentTool, titleLabel.getText(), descriptionLabel.getText(), selectedToolButton());
+        } else if (current != Scenario.MONITORING_CENTER) {
             loader.stopCurrent();
             show(current); // reload the screen so it receives the shared simulation
         }
         refresh();
+    }
+
+    @FXML
+    private void onVehicles() {
+        showTool(VEHICLES_FXML, "Vehículos", "Flota de la ciudad: estado, posición y filtros de cada unidad.", vehiclesButton);
+    }
+
+    @FXML
+    private void onStatistics() {
+        showTool(STATISTICS_FXML, "Estadísticas", "Indicadores calculados en tiempo real sobre los incidentes.", statisticsButton);
+    }
+
+    @FXML
+    private void onIncidentTree() {
+        showTool(TREE_FXML, "Árbol de incidentes", "Árbol binario de búsqueda de los incidentes activos por prioridad.", treeButton);
     }
 
     @FXML
@@ -195,13 +225,48 @@ public class ScenarioController {
             messageLabel.setStyle(ERROR_STYLE);
             messageLabel.setText(e.getMessage());
         }
+        currentTool = null;
         Scenario current = scenarios.getCurrentScenario();
         titleLabel.setText(ScenarioCatalog.title(current));
         descriptionLabel.setText(ScenarioCatalog.description(current));
-        monitoringButton.setStyle(current == Scenario.MONITORING_CENTER ? SELECTED_STYLE : "");
-        mapButton.setStyle(current == Scenario.TRAFFIC_MAP ? SELECTED_STYLE : "");
-        incidentButton.setStyle(current == Scenario.INCIDENT_PANEL ? SELECTED_STYLE : "");
+        highlight(current == Scenario.MONITORING_CENTER ? monitoringButton
+                : current == Scenario.TRAFFIC_MAP ? mapButton : incidentButton);
         refresh();
+    }
+
+    /**
+     * Shows a tool of the menu (vehicles, statistics, incident tree) in the same central area as the
+     * scenarios, with the indicators still on top. If it cannot be loaded, the current screen stays.
+     */
+    private void showTool(String fxml, String title, String description, Button button) {
+        try {
+            loader.loadView(fxml);
+            currentTool = fxml;
+            titleLabel.setText(title);
+            descriptionLabel.setText(description);
+            highlight(button);
+            messageLabel.setText("");
+        } catch (Exception e) {
+            messageLabel.setStyle(ERROR_STYLE);
+            messageLabel.setText("No se pudo abrir " + title + ": " + e.getMessage());
+        }
+    }
+
+    private Button selectedToolButton() {
+        if (VEHICLES_FXML.equals(currentTool)) {
+            return vehiclesButton;
+        }
+        return STATISTICS_FXML.equals(currentTool) ? statisticsButton : treeButton;
+    }
+
+    /** Marks the button of the screen on view. */
+    private void highlight(Button selected) {
+        Button[] all = {monitoringButton, mapButton, incidentButton, vehiclesButton, statisticsButton, treeButton};
+        for (Button button : all) {
+            if (button != null) {
+                button.setStyle(button == selected ? SELECTED_STYLE : "");
+            }
+        }
     }
 
     /**
@@ -219,6 +284,13 @@ public class ScenarioController {
             }
         }
         try {
+            Method setter = controller.getClass().getMethod("setVehicleManager", VehicleManager.class);
+            setter.invoke(controller, vehicles);
+            return;
+        } catch (ReflectiveOperationException e) {
+            // this screen does not show the fleet: it receives the incidents below
+        }
+        try {
             Method setter = controller.getClass().getMethod("setIncidentManager", IncidentManager.class);
             setter.invoke(controller, incidents);
         } catch (ReflectiveOperationException e) {
@@ -226,8 +298,15 @@ public class ScenarioController {
         }
     }
 
+    /** Monitoring Center: shortcuts to the map and the incident panel, and the incidents by priority. */
     private Node monitoringContent() {
-        VBox box = new VBox(8, new Label("Incidentes activos por prioridad (de mayor a menor):"), priorityList);
+        Button toMap = new Button("Ir al mapa y despacho");
+        toMap.getStyleClass().add("primary");
+        toMap.setOnAction(event -> show(Scenario.TRAFFIC_MAP));
+        Button toPanel = new Button("Ir al panel de incidentes");
+        toPanel.setOnAction(event -> show(Scenario.INCIDENT_PANEL));
+        HBox shortcuts = new HBox(8, toMap, toPanel);
+        VBox box = new VBox(8, shortcuts, new Label("Incidentes activos por prioridad (de mayor a menor):"), priorityList);
         VBox.setVgrow(priorityList, Priority.ALWAYS);
         priorityList.setPlaceholder(new Label("No hay incidentes activos."));
         return box;
@@ -235,7 +314,10 @@ public class ScenarioController {
 
     // ------------------------------------------------------------------ concurrency
 
-    /** Background thread: every few seconds generates robberies and fires; it never touches the screen. */
+    /**
+     * Background thread: every few seconds generates robberies, fires and traffic accidents (more likely on
+     * the main road); it never touches the screen.
+     */
     private void startGenerator(CityMap map) {
         HashTable<CellType, Double> robberies = new HashTable<>();
         robberies.put(CellType.COMMERCIAL, 0.08);
@@ -243,7 +325,10 @@ public class ScenarioController {
         HashTable<CellType, Double> fires = new HashTable<>();
         fires.put(CellType.RESIDENTIAL, 0.02);
         fires.put(CellType.COMMERCIAL, 0.02);
-        IncidentGenerator generator = new IncidentGenerator(map, robberies, fires, 3, new Random(), incidents);
+        HashTable<CellType, Double> accidents = new HashTable<>();
+        accidents.put(CellType.MAIN_ROAD, 0.04);
+        accidents.put(CellType.ROAD, 0.005);
+        IncidentGenerator generator = new IncidentGenerator(map, robberies, fires, accidents, 3, new Random(), incidents);
         generatorThread = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "generador-incidentes");
             thread.setDaemon(true); // it must not keep the application alive
@@ -283,7 +368,7 @@ public class ScenarioController {
         levelLabel.setText("Estado de la ciudad: " + level);
         levelLabel.setStyle("-fx-font-weight: bold; -fx-padding: 4 10; -fx-background-radius: 12; -fx-text-fill: white;"
                 + "-fx-background-color: " + levelColor(level) + ";");
-        if (scenarios.getCurrentScenario() == Scenario.MONITORING_CENTER) {
+        if (currentTool == null && scenarios.getCurrentScenario() == Scenario.MONITORING_CENTER) {
             refreshPriorityList();
         }
     }

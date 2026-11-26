@@ -9,45 +9,54 @@
 <?import javafx.scene.layout.StackPane?>
 <?import javafx.scene.layout.VBox?>
 
-<!-- Pantalla "Escenarios" (RF-1, RF-13): navegación entre escenarios con los indicadores siempre visibles. -->
+<!-- Body of the main window (RF-1, RF-13): menu of scenarios and tools on the left, indicators always
+     visible on top and the selected screen in the center. Styles in /css/sgmms.css. -->
 <BorderPane xmlns="http://javafx.com/javafx/21"
             xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="controller.ScenarioController"
-            prefWidth="1200" prefHeight="760" style="-fx-background-color: #f8f9fa;">
-    <padding>
-        <Insets top="12" right="16" bottom="12" left="16"/>
-    </padding>
+            prefWidth="1280" prefHeight="720">
     <top>
         <VBox spacing="8">
             <padding>
-                <Insets bottom="10"/>
+                <Insets top="12" right="16" bottom="8" left="16"/>
             </padding>
             <HBox spacing="12" alignment="CENTER_LEFT">
-                <Label text="SGMMS - Escenarios" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
+                <Label text="Indicadores en vivo" styleClass="section-title"/>
                 <Label fx:id="levelLabel" text=""/>
             </HBox>
             <HBox fx:id="indicatorBar" spacing="8"/>
         </VBox>
     </top>
     <left>
-        <VBox spacing="8" prefWidth="180">
+        <VBox spacing="8" prefWidth="200" styleClass="side-menu">
             <padding>
-                <Insets right="12"/>
+                <Insets top="8" right="12" bottom="12" left="16"/>
             </padding>
-            <Label text="Ir a" style="-fx-font-weight: bold;"/>
+            <Label text="ESCENARIOS" styleClass="card-title"/>
             <Button fx:id="monitoringButton" text="Centro de Monitoreo" onAction="#onMonitoring"
-                    maxWidth="Infinity" focusTraversable="false"/>
-            <Button fx:id="mapButton" text="Mapa de tráfico" onAction="#onMap"
-                    maxWidth="Infinity" focusTraversable="false"/>
+                    maxWidth="Infinity" focusTraversable="false" styleClass="nav-button"/>
+            <Button fx:id="mapButton" text="Mapa y despacho" onAction="#onMap"
+                    maxWidth="Infinity" focusTraversable="false" styleClass="nav-button"/>
             <Button fx:id="incidentButton" text="Panel de incidentes" onAction="#onIncidents"
-                    maxWidth="Infinity" focusTraversable="false"/>
+                    maxWidth="Infinity" focusTraversable="false" styleClass="nav-button"/>
             <Separator/>
-            <Label text="Los indicadores de arriba se actualizan cada segundo en todos los escenarios."
+            <Label text="HERRAMIENTAS" styleClass="card-title"/>
+            <Button fx:id="vehiclesButton" text="Vehículos" onAction="#onVehicles"
+                    maxWidth="Infinity" focusTraversable="false" styleClass="nav-button"/>
+            <Button fx:id="statisticsButton" text="Estadísticas" onAction="#onStatistics"
+                    maxWidth="Infinity" focusTraversable="false" styleClass="nav-button"/>
+            <Button fx:id="treeButton" text="Árbol de incidentes" onAction="#onIncidentTree"
+                    maxWidth="Infinity" focusTraversable="false" styleClass="nav-button"/>
+            <Separator/>
+            <Label text="Los indicadores de arriba se actualizan cada segundo en todas las pantallas."
                    wrapText="true" style="-fx-text-fill: #5f6368;"/>
         </VBox>
     </left>
     <center>
         <VBox spacing="6">
+            <padding>
+                <Insets right="16" bottom="8"/>
+            </padding>
             <Label fx:id="titleLabel" text="" style="-fx-font-size: 16px; -fx-font-weight: bold;"/>
             <Label fx:id="descriptionLabel" text="" wrapText="true" style="-fx-text-fill: #5f6368;"/>
             <StackPane fx:id="contentPane" VBox.vgrow="ALWAYS"/>
@@ -56,7 +65,7 @@
     <bottom>
         <Label fx:id="messageLabel" text="" wrapText="true">
             <padding>
-                <Insets top="8"/>
+                <Insets top="4" right="16" bottom="8" left="16"/>
             </padding>
         </Label>
     </bottom>
