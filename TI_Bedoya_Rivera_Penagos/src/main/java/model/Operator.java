@@ -15,6 +15,7 @@ public class Operator {
     private Position position;
     private int score;
     private final Stack<Movement> movementHistory = new Stack<>();
+    private final OperatorHistory history; // may be null: then movements are not recorded (RF-17)
 
     /**
      * @throws InvalidPositionException if the map is null or the starting cell is not walkable
@@ -28,6 +29,24 @@ public class Operator {
         }
         this.map = map;
         this.position = start;
+        this.history = null;
+    }
+
+    /**
+     * Operator whose valid movements are also recorded in the history (RF-17).
+     *
+     * @throws InvalidPositionException if the map is null or the starting cell is not walkable
+     */
+    public Operator(CityMap map, Position start, OperatorHistory history) throws InvalidPositionException {
+        if (map == null) {
+            throw new InvalidPositionException("El mapa del operador no puede ser nulo.");
+        }
+        if (!map.isWalkable(start)) {
+            throw new InvalidPositionException("La posición inicial " + start + " no es transitable.");
+        }
+        this.map = map;
+        this.position = start;
+        this.history = history;
     }
 
     /** @return the accumulated score of the operator (RF-14). */
@@ -66,6 +85,24 @@ public class Operator {
         movementHistory.push(new Movement(position, target, direction));
         position = target;
         return position;
+    }
+
+    /**
+     * Moves the operator like {@link #move(Direction)} and, if the move is valid, records it in the
+     * history as a MOVEMENT action. An invalid move throws before anything is recorded.
+     * <p>Time: O(1). Space: O(1).</p>
+     *
+     * @return the new position
+     * @throws InvalidMovementException if the direction is null or the destination is not walkable
+     */
+    public Position moveOperator(Direction direction) throws InvalidMovementException {
+        Position from = position;
+        Position to = move(direction);
+        if (history != null) {
+            history.recordAction(new OperatorAction(ActionType.MOVEMENT,
+                    "Movimiento " + direction + " de " + from + " a " + to));
+        }
+        return to;
     }
 
     /**

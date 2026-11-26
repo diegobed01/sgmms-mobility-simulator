@@ -2,7 +2,12 @@ package controller;
 
 import exceptions.SGMMSException;
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Scene;
 import javafx.scene.control.Label;
+import javafx.stage.Stage;
+
+import java.io.IOException;
 import model.EventManager;
 import model.Incident;
 import model.SimulationController;
@@ -56,14 +61,78 @@ public class MainController {
         }
     }
 
+    /**
+     * Opens the "Vehículos" screen in its own window. When the window closes, its refresh timer stops.
+     * If the FXML cannot be loaded the error is shown in the status label and the main screen keeps working.
+     */
+    @FXML
+    private void onOpenVehicles() {
+        try {
+            javafx.fxml.FXMLLoader loader =
+                    new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/vehicle-view.fxml"));
+            javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
+            VehicleController vehicleScreen = loader.getController();
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setTitle("SGMMS - Vehículos");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> vehicleScreen.stop());
+            stage.show();
+        } catch (java.io.IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir la pantalla de vehículos: " + e.getMessage());
+        }
+    }
+
     @FXML
     private void onStart() {
         send(SimulationOrder.START);
     }
 
+    /**
+     * Opens the "Escenarios" screen (Monitoring Center, Traffic Map and Incident Panel with the indicators
+     * always visible). When the window closes, its timer and its generator thread stop.
+     */
+    @FXML
+    private void onOpenScenarios() {
+        try {
+            javafx.fxml.FXMLLoader loader =
+                    new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/scenario-view.fxml"));
+            javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
+            ScenarioController scenarioScreen = loader.getController();
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setTitle("SGMMS - Escenarios");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> scenarioScreen.stop());
+            stage.show();
+        } catch (java.io.IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir la pantalla de escenarios: " + e.getMessage());
+        }
+    }
+
     @FXML
     private void onPause() {
         send(SimulationOrder.PAUSE);
+    }
+
+    /**
+     * Opens the "Incidentes" screen (register, look up and update incidents) in its own window. When the
+     * window closes its refresh timer stops. If the FXML cannot be loaded the error is shown in the status
+     * label and the main screen keeps working.
+     */
+    @FXML
+    private void onOpenIncidents() {
+        try {
+            javafx.fxml.FXMLLoader loader =
+                    new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/incident-view.fxml"));
+            javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
+            IncidentController incidentScreen = loader.getController();
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setTitle("SGMMS - Incidentes");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> incidentScreen.stop());
+            stage.show();
+        } catch (java.io.IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir la pantalla de incidentes: " + e.getMessage());
+        }
     }
 
     @FXML
@@ -76,6 +145,26 @@ public class MainController {
         send(SimulationOrder.STOP);
     }
 
+    /**
+     * Opens the "Árbol binario" screen in its own window. If the FXML cannot be loaded the error is
+     * shown in the status label and the main screen keeps working.
+     */
+    @FXML
+    private void onOpenIncidentTree() {
+        try {
+            FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/incident-tree-view.fxml"));
+            Scene scene = new Scene(loader.load());
+            IncidentTreeController treeController = loader.getController();
+            Stage stage = new Stage();
+            stage.setTitle("SGMMS - Árbol de incidentes");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> treeController.stop());
+            stage.show();
+        } catch (IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir el árbol de incidentes: " + e.getMessage());
+        }
+    }
+
     /** Applies an order; if the model rejects it, the message is shown and the application keeps running. */
     private void send(SimulationOrder order) {
         if (runner == null) {
@@ -86,6 +175,28 @@ public class MainController {
             statusLabel.setText("Sistema listo");
         } catch (SGMMSException e) {
             statusLabel.setText(e.getMessage());
+        }
+    }
+
+    /**
+     * Opens the "Estadísticas" screen in its own window. When the window closes, its timer and its
+     * background thread are stopped. If the FXML cannot be loaded the error is shown in the status label
+     * and the main screen keeps working.
+     */
+    @FXML
+    private void onOpenStatistics() {
+        try {
+            javafx.fxml.FXMLLoader loader =
+                    new javafx.fxml.FXMLLoader(getClass().getResource("/fxml/statistics-view.fxml"));
+            javafx.scene.Scene scene = new javafx.scene.Scene(loader.load());
+            StatisticsController statistics = loader.getController();
+            javafx.stage.Stage stage = new javafx.stage.Stage();
+            stage.setTitle("SGMMS - Estadísticas");
+            stage.setScene(scene);
+            stage.setOnHidden(event -> statistics.stop());
+            stage.show();
+        } catch (java.io.IOException | RuntimeException e) {
+            statusLabel.setText("No se pudo abrir la pantalla de estadísticas: " + e.getMessage());
         }
     }
 }

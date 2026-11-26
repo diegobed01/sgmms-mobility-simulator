@@ -10,6 +10,7 @@ import model.structures.HashTable;
 import model.structures.LinkedList;
 import model.structures.PriorityQueue;
 import model.structures.Queue;
+import model.structures.TreeNodeInfo;
 
 import java.time.LocalDateTime;
 
@@ -268,6 +269,23 @@ public class IncidentManager implements IncidentLookup {
         return activeTree.toListDescending();
     }
 
+    /**
+     * Picture of the priority BST for the "Árbol binario" screen: one entry per active incident with
+     * its column (in-order) and depth. It is taken inside the lock, so the generator and resolver threads
+     * cannot change the tree while it is being read; the view only receives this copy (MVC).
+     * <p>Time: O(n). Space: O(n).</p>
+     *
+     * @return the layout of the tree; an empty list when there are no active incidents
+     */
+    public synchronized LinkedList<TreeNodeInfo<Incident>> getPriorityTreeLayout() {
+        return activeTree.layout();
+    }
+
+    /** @return number of levels of the priority BST (0 when empty). Time O(n). */
+    public synchronized int getPriorityTreeHeight() {
+        return activeTree.height();
+    }
+
     // ================================================================ dispatch queue (RF23)
 
     /**
@@ -342,6 +360,16 @@ public class IncidentManager implements IncidentLookup {
      */
     public synchronized LinkedList<Incident> getActiveIncidents() {
         return activeTree.toListDescending();
+    }
+
+    /**
+     * Returns every incident registered so far, active AND resolved, for the statistics screen.
+     * The hash table keeps the resolved incidents as history, so they are read from it.
+     * It runs inside the lock, so the copy is consistent even while the simulation threads work.
+     * <p>Time: O(n + m) for n incidents and m buckets. Space: O(n).</p>
+     */
+    public synchronized LinkedList<Incident> getAllIncidents() {
+        return incidentsById.values();
     }
 
 }

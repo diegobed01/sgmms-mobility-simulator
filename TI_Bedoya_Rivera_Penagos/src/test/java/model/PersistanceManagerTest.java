@@ -11,6 +11,7 @@ import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.ObjectOutputStream;
+import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -27,7 +28,8 @@ import static org.junit.jupiter.api.Assertions.*;
  *  - new SimulationState() with getters/setters: score, cycle, nextIdCounter,
  *    activeIncidents (LinkedList<Incident>) and vehicles (LinkedList<Vehicle>); and getIndicators().
  *  - SimulationState, Incident, Vehicle and Position implement java.io.Serializable.
- *  - PersistenceException is unchecked (extends RuntimeException).
+ *  - PersistenceException is CHECKED (extends SGMMSException, see SGMMSExceptionTest), so the
+ *    tests that call saveState/loadState directly declare it.
  */
 class PersistenceManagerTest {
 
@@ -44,8 +46,10 @@ class PersistenceManagerTest {
     void setUp() {
         manager = new PersistenceManager();
 
-        Incident robbery = new Incident("INC-1", IncidentType.ROBBERY, new Position(1, 1), Severity.HIGH, "Robbery");
-        Incident fire = new Incident("INC-2", IncidentType.FIRE, new Position(0, 2), Severity.MEDIUM, "Fire");
+        Incident robbery = new Incident("INC-1", IncidentType.ROBBERY, new Position(1, 1), Severity.HIGH, "Robbery",
+                0, LocalDateTime.of(2026, 11, 21, 10, 0));
+        Incident fire = new Incident("INC-2", IncidentType.FIRE, new Position(0, 2), Severity.MEDIUM, "Fire",
+                5, LocalDateTime.of(2026, 11, 21, 10, 5));
         fire.setStatus(IncidentStatus.IN_PROGRESS);
         LinkedList<Incident> incidents = new LinkedList<>();
         incidents.addLast(robbery);
@@ -79,7 +83,7 @@ class PersistenceManagerTest {
     // ---------- saveState(SimulationState, String path) ----------
 
     @Test
-    void saveState_validState_createsFileAndConfirms() {
+    void saveState_validState_createsFileAndConfirms() throws PersistenceException {
         // Arrange
         String path = pathOf("state.ser");
 
@@ -117,7 +121,7 @@ class PersistenceManagerTest {
     // ---------- loadState(String path) ----------
 
     @Test
-    void loadState_afterSave_preservesWholeState() {
+    void loadState_afterSave_preservesWholeState() throws PersistenceException {
         // Arrange
         String path = pathOf("state.ser");
         manager.saveState(state, path);
@@ -139,7 +143,7 @@ class PersistenceManagerTest {
     }
 
     @Test
-    void loadState_restoredIndicators_areConsistent() {
+    void loadState_restoredIndicators_areConsistent() throws PersistenceException {
         // Arrange
         String path = pathOf("state.ser");
         manager.saveState(state, path);

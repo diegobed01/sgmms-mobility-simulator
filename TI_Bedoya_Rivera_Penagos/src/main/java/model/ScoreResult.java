@@ -8,11 +8,21 @@ public class ScoreResult {
     private final int points;
     private final boolean bonusApplied;
     private final int updatedScore;
+    private final boolean routingBonusApplied;
+    private final boolean resourcePenaltyApplied;
 
     public ScoreResult(int points, boolean bonusApplied, int updatedScore) {
+        this(points, bonusApplied, updatedScore, false, false);
+    }
+
+    /** Result with the routing part of the formula (CyED RF35). */
+    public ScoreResult(int points, boolean bonusApplied, int updatedScore,
+                       boolean routingBonusApplied, boolean resourcePenaltyApplied) {
         this.points = points;
         this.bonusApplied = bonusApplied;
         this.updatedScore = updatedScore;
+        this.routingBonusApplied = routingBonusApplied;
+        this.resourcePenaltyApplied = resourcePenaltyApplied;
     }
 
     /** @return the points earned for the incident (base + bonus). */
@@ -23,4 +33,10 @@ public class ScoreResult {
 
     /** @return the operator score after adding the points. */
     public int getUpdatedScore() { return updatedScore; }
+
+    /** @return true if the dispatched vehicle had the minimum route cost (CyED RF35). */
+    public boolean isRoutingBonusApplied() { return routingBonusApplied; }
+
+    /** @return true if the route cost was significantly above the optimum (CyED RF35). */
+    public boolean isResourcePenaltyApplied() { return resourcePenaltyApplied; }
 }

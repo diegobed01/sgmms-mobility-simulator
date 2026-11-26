@@ -1,5 +1,6 @@
 package view;
 
+import exceptions.InvalidPositionException;
 import javafx.geometry.VPos;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
@@ -8,6 +9,7 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
 import model.CellType;
 import model.CityMap;
+import model.Direction;
 import model.Incident;
 import model.IncidentType;
 import model.Position;
@@ -17,22 +19,25 @@ import model.Vehicle;
 import model.VehicleStatus;
 import model.VehicleType;
 import model.structures.LinkedList;
+import view.sprites.Sprite;
+import view.sprites.SpriteFactory;
+import view.sprites.SpriteSheet;
 
 /**
  * Draws the traffic map on a canvas (RF-2, RF-12). It only READS the model through a {@link MapSnapshot}: it never
  * changes the map, the vehicles or the incidents, and it does not know the controller (MVC). The controller calls
  * {@link #draw} after every change.
  * <p>
- * Each call repaints everything, in layers (from back to front): background, cells by type, grid lines, emergency
- * corridors, planned routes, incidents, vehicles and the operator.
+ * Each call repaints everything, in layers (from back to front): background, cells, grid lines, emergency
+ * corridors, planned routes, incidents, vehicles and the operator. Cells, vehicles and the operator are
+ * {@link Sprite}s made by the {@link SpriteFactory} and drawn the same way (polymorphism); the colours of
+ * {@link #colorOf} are used if an image cannot be loaded. Incidents, corridors and routes are drawn as shapes.
  * </p>
  */
 public class MapRenderer {
 
     private static final Color BACKGROUND = Color.web("#f1f3f4");
-    private static final Color GRID_LINE = Color.web("#ffffff");
-    private static final Color OPERATOR_FILL = Color.web("#1a73e8");
-    private static final Color OPERATOR_BORDER = Color.WHITE;
+    private static final Color GRID_LINE = Color.web("#ffffff", 0.35);
     private static final Color CORRIDOR = Color.web("#00c853", 0.85);
     private static final Color ROUTE = Color.web("#1a237e", 0.8);
     private static final Color MARK_TEXT = Color.WHITE;
@@ -63,7 +68,8 @@ public class MapRenderer {
     }
 
     /**
-     * Fill colour of a vehicle: one colour per type, grey when it is out of service. Time: O(1). Space: O(1).
+     * Fill colour of a vehicle: one colour per type, grey when it is out of service. The map draws vehicles with
+     * sprites; this colour is kept for other views that need a flat colour. Time: O(1). Space: O(1).
      *
      * @throws IllegalArgumentException if the type or the status is null
      */
@@ -186,11 +192,31 @@ public class MapRenderer {
     }
 
     /**
-     * Repaints the whole canvas with the map and the operator only (RF-2).
+     * Repaints the whole canvas with the map and the operator only (RF-2), the operator looking down.
      * <p>Time: O(w * h). Space: O(1).</p>
      */
     public void draw(GraphicsContext gc, double width, double height, CityMap map, Position operator) {
-        draw(gc, width, height, MapSnapshot.of(map, operator));
+        draw(gc, width, height, MapSnapshot.of(map, operator), null);
+    }
+
+    /**
+     * Repaints the map, the vehicles and the operator looking to {@code facing} (no incidents or corridors).
+     * <p>Time: O(w * h + v) for v vehicles. Space: O(1) besides the cached images.</p>
+     *
+     * @param facing   direction the operator looks to (null = down)
+     * @param vehicles vehicles to draw, or null for none; vehicles outside the map are skipped
+     */
+    public void draw(GraphicsContext gc, double width, double height, CityMap map, Position operator,
+                     Direction facing, LinkedList<Vehicle> vehicles) {
+        draw(gc, width, height, new MapSnapshot(map, operator, vehicles, null, null), facing);
+    }
+
+    /**
+     * Repaints the whole canvas with every layer, the operator looking down.
+     * <p>Time: the same as {@link #draw(GraphicsContext, double, double, MapSnapshot, Direction)}.</p>
+     */
+    public void draw(GraphicsContext gc, double width, double height, MapSnapshot snapshot) {
+        draw(gc, width, height, snapshot, null);
     }
 
     /**
@@ -202,8 +228,9 @@ public class MapRenderer {
      * @param width    width of the canvas in pixels
      * @param height   height of the canvas in pixels
      * @param snapshot what to draw (a snapshot without map leaves only the background)
+     * @param facing   direction the operator looks to (null = down)
      */
-    public void draw(GraphicsContext gc, double width, double height, MapSnapshot snapshot) {
+    public void draw(GraphicsContext gc, double width, double height, MapSnapshot snapshot, Direction facing) {
         gc.setFill(BACKGROUND);
         gc.fillRect(0, 0, width, height);
         if (snapshot == null || snapshot.getMap() == null) {
@@ -211,24 +238,28 @@ public class MapRenderer {
         }
         CityMap map = snapshot.getMap();
         MapGeometry geometry = new MapGeometry(map.getWidth(), map.getHeight(), width, height);
-        double size = geometry.getCellSize();
-        drawCells(gc, map, geometry);
+        SpriteSheet sheet = SpriteSheet.getInstance();
+        gc.setImageSmoothing(false); // pixel art: keep the edges sharp when the cell is bigger than 32 px
+        drawCells(gc, map, geometry, sheet);
         drawGrid(gc, map, geometry);
         drawCorridors(gc, map, geometry, snapshot.getCorridors());
         drawPlannedRoutes(gc, map, geometry, snapshot.getVehicles());
         drawIncidents(gc, map, geometry, snapshot.getIncidents());
-        drawVehicles(gc, map, geometry, snapshot.getVehicles());
+        drawVehicles(gc, map, geometry, sheet, snapshot.getVehicles());
         Position operator = snapshot.getOperator();
         if (operator != null && map.isInside(operator)) {
-            drawOperator(gc, geometry, size, operator);
+            SpriteFactory.forOperator(operator, facing).draw(gc, geometry, sheet);
         }
     }
 
-    private void drawCells(GraphicsContext gc, CityMap map, MapGeometry geometry) {
+    private void drawCells(GraphicsContext gc, CityMap map, MapGeometry geometry, SpriteSheet sheet) {
         for (int y = 0; y < map.getHeight(); y++) {
             for (int x = 0; x < map.getWidth(); x++) {
-                gc.setFill(colorOf(map.getCellType(x, y)));
-                gc.fillRect(geometry.cellX(x), geometry.cellY(y), geometry.getCellSize(), geometry.getCellSize());
+                try {
+                    SpriteFactory.forCell(map, x, y).draw(gc, geometry, sheet);
+                } catch (InvalidPositionException e) {
+                    // cannot happen: x and y are inside the map
+                }
             }
         }
     }
@@ -302,35 +333,14 @@ public class MapRenderer {
         }
     }
 
-    /** Vehicles: a rounded square with the letter of its type and a border that shows its state. */
-    private void drawVehicles(GraphicsContext gc, CityMap map, MapGeometry geometry, LinkedList<Vehicle> vehicles) {
-        double side = geometry.getCellSize() * 0.55;
+    /** Vehicles: the sprite of its type, with a dot that shows its state (see the vehicle sprite). */
+    private void drawVehicles(GraphicsContext gc, CityMap map, MapGeometry geometry, SpriteSheet sheet,
+                              LinkedList<Vehicle> vehicles) {
         for (Vehicle vehicle : vehicles) {
-            Position at = vehicle.getPosition();
-            if (at == null || !map.isInside(at)) {
-                continue;
+            if (vehicle != null && vehicle.getPosition() != null && map.isInside(vehicle.getPosition())) {
+                SpriteFactory.forVehicle(vehicle).draw(gc, geometry, sheet);
             }
-            double cx = centerX(geometry, at);
-            double cy = centerY(geometry, at);
-            gc.setFill(vehicleColor(vehicle.getType(), vehicle.getStatus()));
-            gc.fillRoundRect(cx - side / 2, cy - side / 2, side, side, side * 0.3, side * 0.3);
-            gc.setStroke(vehicleBorderColor(vehicle.getStatus()));
-            gc.setLineWidth(Math.max(2, geometry.getCellSize() * 0.07));
-            gc.strokeRoundRect(cx - side / 2, cy - side / 2, side, side, side * 0.3, side * 0.3);
-            drawLetter(gc, vehicleLetter(vehicle.getType()), cx, cy, geometry.getCellSize() * 0.32);
         }
-    }
-
-    private void drawOperator(GraphicsContext gc, MapGeometry geometry, double size, Position operator) {
-        double margin = size * 0.15;
-        double x = geometry.cellX(operator.getX()) + margin;
-        double y = geometry.cellY(operator.getY()) + margin;
-        double diameter = size - 2 * margin;
-        gc.setFill(OPERATOR_FILL);
-        gc.fillOval(x, y, diameter, diameter);
-        gc.setStroke(OPERATOR_BORDER);
-        gc.setLineWidth(2);
-        gc.strokeOval(x, y, diameter, diameter);
     }
 
     private void drawLetter(GraphicsContext gc, String letter, double cx, double cy, double fontSize) {

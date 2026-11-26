@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.chart.BarChart?>
+<?import javafx.scene.chart.CategoryAxis?>
+<?import javafx.scene.chart.NumberAxis?>
+<?import javafx.scene.chart.PieChart?>
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.GridPane?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.VBox?>
+
+<!-- Pantalla "Estadísticas" (APO II, Entrega 3): indicadores de incidentes actualizados en tiempo real. -->
+<BorderPane xmlns="http://javafx.com/javafx/21"
+            xmlns:fx="http://javafx.com/fxml/1"
+            fx:controller="controller.StatisticsController"
+            prefWidth="1000" prefHeight="640">
+    <padding>
+        <Insets top="16" right="16" bottom="16" left="16"/>
+    </padding>
+    <top>
+        <VBox spacing="8">
+            <padding>
+                <Insets bottom="8"/>
+            </padding>
+            <Label text="Estadísticas de incidentes" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
+            <GridPane hgap="24" vgap="4">
+                <Label text="Registrados:" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+                <Label fx:id="totalLabel" style="-fx-font-weight: bold;" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+                <Label text="Activos:" GridPane.columnIndex="2" GridPane.rowIndex="0"/>
+                <Label fx:id="activeLabel" style="-fx-font-weight: bold;" GridPane.columnIndex="3" GridPane.rowIndex="0"/>
+                <Label text="Resueltos:" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+                <Label fx:id="resolvedLabel" style="-fx-font-weight: bold;" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+                <Label text="Tasa de resolución:" GridPane.columnIndex="2" GridPane.rowIndex="1"/>
+                <Label fx:id="rateLabel" style="-fx-font-weight: bold;" GridPane.columnIndex="3" GridPane.rowIndex="1"/>
+                <Label text="Tiempo promedio de resolución:" GridPane.columnIndex="0" GridPane.rowIndex="2"/>
+                <Label fx:id="averageLabel" style="-fx-font-weight: bold;" GridPane.columnIndex="1" GridPane.rowIndex="2"/>
+            </GridPane>
+            <Label fx:id="averageByTypeLabel" text=""/>
+        </VBox>
+    </top>
+    <center>
+        <HBox spacing="16">
+            <BarChart fx:id="typeChart" title="Incidentes por tipo" HBox.hgrow="ALWAYS">
+                <xAxis>
+                    <CategoryAxis label="Tipo"/>
+                </xAxis>
+                <yAxis>
+                    <NumberAxis label="Cantidad" minorTickVisible="false"/>
+                </yAxis>
+            </BarChart>
+            <PieChart fx:id="severityChart" title="Incidentes por gravedad" HBox.hgrow="ALWAYS"/>
+        </HBox>
+    </center>
+    <bottom>
+        <VBox spacing="8">
+            <padding>
+                <Insets top="8"/>
+            </padding>
+            <HBox spacing="8">
+                <Button fx:id="activityButton" text="Simular actividad" onAction="#onToggleActivity"/>
+                <Button text="Actualizar" onAction="#onRefresh"/>
+            </HBox>
+            <Label fx:id="messageLabel" text="" wrapText="true"/>
+        </VBox>
+    </bottom>
+</BorderPane>

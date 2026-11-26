@@ -2,6 +2,7 @@ package model;
 
 import exceptions.InvalidMapException;
 import exceptions.InvalidPositionException;
+import model.structures.HashTable;
 
 /**
  * Grid representation of the city. The matrix is read by rows: grid[y][x].
@@ -13,6 +14,8 @@ public class CityMap {
     private final CellType[][] cells;
     private final int width;
     private final int height;
+    /** Congestion factor of the roads that have one (absent = 1). Key and value are the same road pair. */
+    private final HashTable<Road, Double> congestion = new HashTable<>();
 
     /**
      * Builds a map from a rectangular matrix of codes between 0 and 4.
@@ -92,8 +95,43 @@ public class CityMap {
         return position != null && isWalkable(position.getX(), position.getY());
     }
 
-    /** Multiplies the weight of the road a-b by the given factor (RF-12 tests). Not implemented yet. */
-    public void applyCongestion(Position a, Position b, double factor) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    /**
+     * Multiplies the congestion factor of the road a-b (two 4-adjacent walkable cells) by the given
+     * factor. The road network built from this map uses it as the weight of the road
+     * (base distance x congestion, RF29); the emergency corridors ignore it (RF34).
+     * <p>Time: best O(1), average O(1) (hash lookup); worst O(r) if the r congested roads fall in the same
+     * bucket. Space: O(1).</p>
+     *
+     * @throws InvalidMapException if a cell is null, outside the map or an obstacle, the cells are not
+     *                             adjacent, or the factor is not a positive finite number
+     */
+    public void applyCongestion(Position a, Position b, double factor) throws InvalidMapException {
+        requireRoad(a, b);
+        if (!(factor > 0) || Double.isInfinite(factor)) {
+            throw new InvalidMapException("El factor de congestión debe ser un número mayor que 0: " + factor + ".");
+        }
+        Road road = new Road(a, b);
+        congestion.put(road, getCongestionFactor(a, b) * factor);
     }
-}
+
+    /**
+     * @return the congestion factor of the road a-b, 1 if none was applied.
+     * <p>Time: best O(1), average O(1); worst O(r) with r congested roads in one bucket. Space: O(1).</p>
+     */
+    public double getCongestionFactor(Position a, Position b) {
+        if (a == null || b == null) {
+            return 1.0;
+        }
+        Double factor = congestion.get(new Road(a, b));
+        return factor == null ? 1.0 : factor;
+    }
+
+    private void requireRoad(Position a, Position b) throws InvalidMapException {
+        if (!isWalkable(a) || !isWalkable(b)) {
+            throw new InvalidMapException("La vía " + a + " - " + b + " debe unir dos celdas transitables del mapa.");
+        }
+        if (Math.abs(a.getX() - b.getX()) + Math.abs(a.getY() - b.getY()) != 1) {
+            throw new InvalidMapException("Las celdas " + a + " y " + b + " no son adyacentes.");
+        }
+    }
+}

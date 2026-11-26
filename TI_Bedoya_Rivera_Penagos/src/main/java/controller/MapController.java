@@ -12,10 +12,12 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import model.CityMap;
+import model.Direction;
 import model.EmergencyCorridorService;
 import model.Incident;
 import model.IncidentManager;
 import model.IncidentType;
+import model.Movement;
 import model.Operator;
 import model.Position;
 import model.Road;
@@ -71,6 +73,9 @@ public class MapController {
     private VehicleManager vehicleManager;
     private IncidentManager incidentManager;
     private LinkedList<Road> corridors = new LinkedList<>();
+    private Direction facing = Direction.DOWN;
+    /** Vehicles given by another screen with {@link #setVehicles}; null means the ones of the vehicle manager. */
+    private LinkedList<Vehicle> externalVehicles;
 
     @FXML
     private void initialize() {
@@ -127,10 +132,10 @@ public class MapController {
         }
         try {
             corridors = new EmergencyCorridorService(map).getEmergencyCorridors();
-        } catch (UnsupportedOperationException e) {
+        } catch (InvalidMapException | UnsupportedOperationException e) {
             corridors = new LinkedList<>();
             corridorsCheck.setDisable(true);
-            messageLabel.setText("Los corredores de emergencia aún no están disponibles (RF-12 pendiente).");
+            messageLabel.setText("No se pudieron calcular los corredores de emergencia: " + e.getMessage());
         }
     }
 
@@ -143,6 +148,10 @@ public class MapController {
             return;
         }
         event.consume();
+        Movement last = operator.getLastMovement();
+        if (outcome == OperatorKeyHandler.Outcome.MOVED && last != null) {
+            facing = last.getDirection(); // the sprite looks to where it moved
+        }
         messageLabel.setText(outcome == OperatorKeyHandler.Outcome.REJECTED
                 ? keyHandler.getMessage()
                 : "Posición del operador: " + operator.getPosition());
@@ -165,16 +174,32 @@ public class MapController {
         messageLabel.setText(buildSnapshot().describeCell(new Position(column, row)));
     }
 
+    /**
+     * Vehicles shown on the map. Other screens (or the JSON load) can replace the provisional ones.
+     *
+     * @param vehicles vehicles to draw; null goes back to the vehicles of the vehicle manager
+     */
+    public void setVehicles(LinkedList<Vehicle> vehicles) {
+        this.externalVehicles = vehicles;
+        refresh();
+    }
+
     private MapSnapshot buildSnapshot() {
+        LinkedList<Vehicle> vehicles = externalVehicles != null ? externalVehicles
+                : vehicleManager == null ? null : vehicleManager.getAllVehicles();
         return new MapSnapshot(map,
                 operator == null ? null : operator.getPosition(),
-                vehicleManager == null ? null : vehicleManager.getAllVehicles(),
+                vehicles,
                 incidentManager == null ? null : incidentManager.getActiveIncidents(),
                 corridorsCheck.isSelected() ? corridors : null);
     }
 
     /** Repaints the map. Called after every change of the model or of the size of the canvas. */
     private void refresh() {
-        renderer.draw(mapCanvas.getGraphicsContext2D(), mapCanvas.getWidth(), mapCanvas.getHeight(), buildSnapshot());
+        if (mapCanvas == null) {
+            return;
+        }
+        renderer.draw(mapCanvas.getGraphicsContext2D(), mapCanvas.getWidth(), mapCanvas.getHeight(),
+                buildSnapshot(), facing);
     }
 }

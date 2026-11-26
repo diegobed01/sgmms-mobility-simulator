@@ -1,5 +1,6 @@
 package model;
 
+import exceptions.InvalidIncidentException;
 import exceptions.VehicleNotAvailableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,5 +64,37 @@ class ErrorHandlerTest {
 
         // Assert
         assertEquals(ErrorHandler.GENERAL_ERROR_MESSAGE, message);
+    }
+
+    @Test
+    void getUserMessage_otherDomainError_returnsItsOwnMessage() {
+        // Arrange
+        Exception ex = new InvalidIncidentException("La descripción del incidente no puede estar vacía.");
+
+        // Act
+        String message = handler.getUserMessage(ex);
+
+        // Assert
+        assertEquals("La descripción del incidente no puede estar vacía.", message);
+        assertTrue(handler.isExpected(ex));
+    }
+
+    @Test
+    void getUserMessage_domainErrorWithoutMessage_returnsGeneralMessage() {
+        // Arrange
+        Exception ex = new InvalidIncidentException(null);
+
+        // Act
+        String message = handler.getUserMessage(ex);
+
+        // Assert
+        assertEquals(ErrorHandler.GENERAL_ERROR_MESSAGE, message);
+    }
+
+    @Test
+    void isExpected_javaException_isFalse() {
+        // Act + Assert
+        assertFalse(handler.isExpected(new IllegalStateException("estado")));
+        assertFalse(handler.isExpected(null));
     }
 }
