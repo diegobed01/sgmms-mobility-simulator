@@ -72,14 +72,16 @@ class ConfigNetworkValidationTest {
     }
 
     @Test
-    void loadAll_routeOverTheWall_makesTheMapConnected() throws IOException {
-        // limit: the routes file adds a long segment (0,1)-(2,1) that crosses the wall
-        SimulationConfig config = loader.loadAll(write("map.json", SPLIT_MAP),
-                write("routes.json", "{\"routes\": [{\"from\":{\"x\":0,\"y\":1}, \"to\":{\"x\":2,\"y\":1}, \"distance\":3.0}]}"),
-                write("vehicles.json", ONE_PATROL));
+    void loadAll_routeOverTheWall_isRejected() throws IOException {
+        // limit: a long segment (0,1)-(2,1) that crosses the wall would let the vehicles drive over it
+        String map = write("map.json", SPLIT_MAP);
+        String routes = write("routes.json",
+                "{\"routes\": [{\"from\":{\"x\":0,\"y\":1}, \"to\":{\"x\":2,\"y\":1}, \"distance\":3.0}]}");
+        String vehicles = write("vehicles.json", ONE_PATROL);
 
-        assertTrue(config.getNetwork().isConnected());
-        assertEquals(3.0, config.getNetwork().findRoad(new Position(0, 1), new Position(2, 1)).getWeight(), 1e-9);
+        InvalidMapException ex = assertThrows(InvalidMapException.class, () -> loader.loadAll(map, routes, vehicles));
+
+        assertTrue(ex.getMessage().contains("(0,1) -> (2,1)"), ex.getMessage());
     }
 
     @Test

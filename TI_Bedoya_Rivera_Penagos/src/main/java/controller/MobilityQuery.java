@@ -1,9 +1,8 @@
 package controller;
 
 import exceptions.InvalidMobilityQueryException;
+import exceptions.RouteNotFoundException;
 import model.LeastCostRoute;
-import model.MobilityResponse;
-import model.MobilityService;
 import model.Position;
 import model.SimulationSystem;
 import model.structures.LinkedList;
@@ -54,16 +53,15 @@ public final class MobilityQuery {
         if (system == null) {
             throw new InvalidMobilityQueryException("La consulta de movilidad necesita la simulación cargada desde los JSON.");
         }
-        MobilityResponse response = new MobilityService(system.getMap()).estimateResponse(origin, destination, SPEED);
+        // The distance and the time come from the same route the vehicles drive (only road cells).
         LeastCostRoute route = system.getNetwork().findLeastCostRoute(origin, destination);
-        StringBuilder text = new StringBuilder(String.format(Locale.ROOT,
-                "De %s a %s: distancia %.1f, tiempo estimado de respuesta %.1f s.", origin, destination,
-                response.getDistance(), response.getEstimatedTime()));
-        if (route.isReachable()) {
-            text.append(String.format(Locale.ROOT, " Ruta de menor costo en la red vial (costo %.1f): ", route.getCost()))
-                .append(path(route.getRoute()));
+        if (!route.isReachable()) {
+            throw new RouteNotFoundException("No existe una ruta por las vías entre " + origin + " y " + destination + ".");
         }
-        return text.toString();
+        return String.format(Locale.ROOT, "De %s a %s: distancia %.1f, tiempo estimado de respuesta %.1f s."
+                        + " Ruta de menor costo por las vías (costo %.1f): ", origin, destination,
+                route.getCost(), route.getCost() / SPEED, route.getCost())
+                + path(route.getRoute());
     }
 
     /** Cells of a route joined with arrows; long routes are shortened in the middle. */

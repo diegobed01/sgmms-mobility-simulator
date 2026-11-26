@@ -5,8 +5,9 @@
     {"from": {"x": 0, "y": 0}, "to": {"x": 0, "y": 3}, "distance": 3.0},
     {"from": {"x": 5, "y": 0}, "to": {"x": 5, "y": 3}, "distance": 3.0},
     {"from": {"x": 9, "y": 0}, "to": {"x": 9, "y": 3}, "distance": 3.0},
-    {"from": {"x": 4, "y": 3}, "to": {"x": 4, "y": 7}, "distance": 4.0},
+    {"from": {"x": 4, "y": 3}, "to": {"x": 4, "y": 6}, "distance": 3.0},
     {"from": {"x": 9, "y": 3}, "to": {"x": 9, "y": 7}, "distance": 4.0},
-    {"from": {"x": 0, "y": 7}, "to": {"x": 9, "y": 7}, "distance": 9.0}
+    {"from": {"x": 0, "y": 7}, "to": {"x": 2, "y": 7}, "distance": 2.0},
+    {"from": {"x": 5, "y": 7}, "to": {"x": 9, "y": 7}, "distance": 4.0}
   ]
 }

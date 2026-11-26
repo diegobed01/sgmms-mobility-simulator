@@ -38,7 +38,7 @@ class DefaultDataTest {
         // Assert
         assertEquals(10, config.getMap().getWidth());
         assertEquals(8, config.getMap().getHeight());
-        assertEquals(8, config.getRoutes().size());
+        assertEquals(9, config.getRoutes().size()); // the bottom road is split around the houses (3,7) and (4,7)
         assertEquals(6, config.getVehicles().size());
     }
 
