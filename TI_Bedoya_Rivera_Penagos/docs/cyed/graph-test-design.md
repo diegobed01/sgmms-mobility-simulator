@@ -1,6 +1,6 @@
-Diego Bedoya - A00416492  
-Martin Rivera - A00XXXXXX  
-Juan David Penagos - A00XXXXXX
+Diego Bedoya  
+Martin Rivera  
+Juan David Penagos
 
 # Unit Test Design — Graph, Union-Find and their use in the SGMMS (CyED I, Delivery 2)
 
@@ -247,3 +247,31 @@ Run: `mvn test`. HTML report: `mvn test surefire-report:report-only` → `target
 | Standard | operator_movesFromTheMonitoringCenterAndUndoes | walled city | move RIGHT, undo | back at the center (0,0) |
 
 Load-time validation and graph indicators are also covered by `ConfigNetworkValidationTest` (6 cases: default and explicit center, unreachable zones named in the message, a route that crosses the wall, center on an obstacle, malformed center) and `IndicatorNetworkTest` (7 cases: full coverage and average response time, response time per zone, lower coverage and unreachable incident after a block, no incidents, null network or matrix, no network data, the basic refresh of RF-13 unchanged).
+
+---
+
+## 6. Graph features on the screens (`RoadBlockActionsTest`, `MonitoringGraphIndicatorsTest`)
+
+The screens are JavaFX, so the logic they show is kept in classes without JavaFX and tested here.
+
+### Blocking roads from the Traffic Map — RF31 (`RoadBlockActionsTest`, walled city)
+
+| Kind | Method | Inputs | Expected output |
+|---|---|---|---|
+| Standard | block_gateRoad_reportsTwoComponentsAndTheIsolatedIncident | accident at (2,2), block (2,3)-(2,4) | road blocked; "2 componentes"; the accident is listed as isolated |
+| Standard | unblock_afterBlocking_joinsTheCityAgain | unblock (2,4)-(2,3) (reversed order) | road open; "1 componente"; every incident has a vehicle |
+| Interesting | block_roadOfACycle_keepsTheCityConnected | block (0,1)-(0,2), a road of the outer ring | still "1 componente" (the cycle keeps the city connected) |
+| Interesting | block_twice_saysItWasAlreadyBlocked | block the same road twice | "ya estaba bloqueada", nothing changes |
+| Limit | unblock_roadThatIsOpen_saysItWasNotBlocked | unblock an open road | "no estaba bloqueada" |
+| Limit | block_cellsThatAreNotARoad_isRejected | (0,0) and (2,2) | InvalidMapException |
+| Limit | block_withoutSimulation_asksToLoadIt | no simulation | InvalidMapException |
+
+### Graph indicators of the Monitoring Center — RF30, RF33a (`MonitoringGraphIndicatorsTest`)
+
+| Kind | Method | Inputs | Expected output |
+|---|---|---|---|
+| Standard | graphValues_connectedCity_coverageResponseTimeAndUnreachable | coverage 100, average 6.0, 0 unreachable | "100.0 %", "6.0 s", "0" |
+| Interesting | graphValues_decimalsAreRoundedToOnePlaceWithDot | coverage 16/18, average 12.25, 1 unreachable | "88.9 %", "12.3 s", "1" |
+| Limit | graphValues_withoutGraphData_showsZeros | indicators of RF-13 only | "0.0 %", "0.0 s", "0" |
+| Limit | emptyGraphValues_noSimulationLoaded_showsDashes | no shared simulation | a dash per indicator |
+| Limit | graphValues_nullIndicators_throws | null | IllegalArgumentException |

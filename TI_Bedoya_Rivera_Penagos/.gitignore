@@ -37,3 +37,8 @@ build/
 
 ### Mac OS ###
 .DS_Store
+
+### Office and Visual Paradigm temporary files ###
+~$*
+*.lck
+*.vpp.bak_*

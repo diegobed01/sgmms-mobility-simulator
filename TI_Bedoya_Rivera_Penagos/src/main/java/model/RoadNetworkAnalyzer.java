@@ -318,6 +318,18 @@ public class RoadNetworkAnalyzer {
         }
     }
 
+    /**
+     * Roads blocked by the operator, so the map can draw them.
+     * <p>Time: O(b + capacity) to walk the hash table. Space: O(b).</p>
+     */
+    public LinkedList<Road> getBlockedRoads() {
+        LinkedList<Road> list = new LinkedList<>();
+        for (Road road : blocked.keys()) {
+            list.addLast(road);
+        }
+        return list;
+    }
+
     /** @return true if the road exists and is blocked. Time O(1) average. */
     public boolean isBlocked(Position a, Position b) {
         return a != null && b != null && blocked.containsKey(new Road(a, b));

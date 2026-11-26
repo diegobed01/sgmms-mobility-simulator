@@ -67,8 +67,8 @@ public class HashTable<K, V> implements IHashTable<K, V>, Serializable{
 
     /**
      * Inserts or replaces the value of a key.
-     * <p>Time: average O(1). It computes the index in O(1) and walks a chain whose
-     * expected length is alpha &lt;= 0.75. Worst case O(n), when every key is in the
+     * <p>Time: best O(1) (empty bucket), average O(1): it computes the index in O(1) and walks a
+     * chain whose expected length is alpha &lt;= 0.75. Worst case O(n), when every key is in the
      * same bucket. A rehash costs O(n), but since capacity doubles, its amortized
      * cost per insertion is O(1). Space: O(1) extra (O(n) during a rehash).</p>
      *
@@ -105,7 +105,9 @@ public class HashTable<K, V> implements IHashTable<K, V>, Serializable{
 
     /**
      * Removes a key and returns its value.
-     * <p>Time: average O(1), worst O(n). Space: O(1).</p>
+     * <p>Time: best O(1) (the key is first in its bucket, or the bucket is empty), average O(1)
+     * (chains of expected length alpha &lt;= 0.75), worst O(n) (every key in the same bucket).
+     * Space: O(1).</p>
      *
      * @return the removed value, or null if the key did not exist
      */

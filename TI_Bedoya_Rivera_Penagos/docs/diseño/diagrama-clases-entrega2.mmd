@@ -1,0 +1,218 @@
+classDiagram
+direction LR
+namespace structures {
+  class ILinkedList~T~
+  class LinkedList~T~ {
+    -head Node
+    -tail Node
+    -size int
+    +addFirst(T)
+    +addLast(T)
+    +removeFirst() T
+    +get(int) T
+  }
+  class IStack~T~
+  class Stack~T~ {
+    +push(T)
+    +pop() T
+    +peek() T
+  }
+  class IQueue~T~
+  class Queue~T~ {
+    +enqueue(T)
+    +dequeue() T
+    +front() T
+  }
+  class IHashTable~K,V~
+  class HashTable~K,V~ {
+    -buckets LinkedList[]
+    +put(K,V)
+    +get(K) V
+    +remove(K) V
+  }
+  class IPriorityQueue~T~
+  class PriorityQueue~T~ {
+    -heap Object[]
+    -comparator Comparator
+    +insert(T)
+    +extractMax() T
+    +peekMax() T
+  }
+  class BinarySearchTree~T~ {
+    +insert(T)
+    +remove(T)
+    +toListDescending()
+  }
+  class IGraph~T~ {
+    <<interface>>
+    +addVertex(T)
+    +addEdge(T,T,double)
+    +removeEdge(T,T)
+    +getAdjacent(T)
+    +getWeight(T,T)
+    +bfs(T)
+    +dfs()
+    +dijkstra(T)
+    +floydWarshall()
+    +primMST(T)
+    +kruskalMST()
+  }
+  class Graph~T~ {
+    <<abstract>>
+    -indexOf HashTable~T,Integer~
+    #putEdge(int,int,double)*
+    #arcsFrom(int)*
+  }
+  class AdjacencyListGraph~T~ {
+    -adjacency LinkedList~Arc~[]
+  }
+  class AdjacencyMatrixGraph~T~ {
+    -weights double[][]
+  }
+  class UnionFind {
+    -parent int[]
+    -rank int[]
+    +find(int) int
+    +union(int,int) boolean
+  }
+  class BfsResult~T~
+  class DfsResult~T~
+  class ShortestPaths~T~
+  class DistanceMatrix~T~
+  class MinimumSpanningTree~T~
+  class Edge~T~
+}
+namespace model {
+  class SimulationSystem {
+    +fromFiles(String,String,String)$ SimulationSystem
+    +reportIncident() Incident
+    +dispatchNext() Incident
+    +tick()
+    +resolve(String) ScoreResult
+    +blockRoad(Position,Position)
+    +refreshIndicators() Indicators
+  }
+  class ConfigLoader {
+    +loadAll(String,String,String) SimulationConfig
+  }
+  class SimulationConfig
+  class CityMap {
+    -cells CellType[][]
+    +applyCongestion()
+  }
+  class RoadNetworkAnalyzer {
+    -graph AdjacencyListGraph~Position~
+    -matrix AdjacencyMatrixGraph~Position~
+    +validateMap()
+    +getCoveragePercentage() double
+    +blockRoad()
+    +getComponents()
+    +findRiskPoints()
+    +findLeastCostRoute() LeastCostRoute
+  }
+  class Road {
+    -baseDistance double
+    -congestionFactor double
+    +getWeight() double
+  }
+  class ResponseTimeMatrix {
+    +getDistance(Position,Position) double
+    +getResponseTime(Position) double
+  }
+  class EmergencyCorridorService {
+    +getEmergencyCorridors()
+    +getPrimCost()
+    +getKruskalCost()
+  }
+  class IncidentManager {
+    -incidentsById HashTable~String,Incident~
+    -activeTree BinarySearchTree~Incident~
+    -attentionQueue PriorityQueue~Incident~
+    -dispatchQueue Queue~Incident~
+  }
+  class VehicleManager {
+    -vehicles HashTable~String,Vehicle~
+  }
+  class DispatchManager {
+    -actionHistory Stack~OperatorAction~
+    -dispatches HashTable~String,DispatchRecord~
+    +suggestVehicle(String) Vehicle
+    +assignVehicle() boolean
+  }
+  class DispatchRecord {
+    -routeCost double
+    -optimalCost double
+    +isOptimal()
+    +isWasteful()
+  }
+  class VehicleCandidateOrder
+  class ScoreCalculator {
+    +calculateScore(Incident,Operator,DispatchRecord) ScoreResult
+  }
+  class IndicatorService
+  class Indicators
+  class Operator {
+    -movementHistory Stack~Movement~
+    +move(Direction)
+    +undo()
+  }
+  class Incident
+  class Vehicle
+  class SimulationEventQueue {
+    -events Queue~SimulationEvent~
+  }
+}
+ILinkedList <|.. LinkedList
+IStack <|.. Stack
+IQueue <|.. Queue
+IHashTable <|.. HashTable
+IPriorityQueue <|.. PriorityQueue
+Stack *-- LinkedList
+Queue *-- LinkedList
+HashTable *-- LinkedList
+IGraph <|.. Graph
+Graph <|-- AdjacencyListGraph
+Graph <|-- AdjacencyMatrixGraph
+Graph ..> Queue : BFS
+Graph ..> Stack : DFS
+Graph ..> PriorityQueue : Dijkstra Prim Kruskal
+Graph ..> UnionFind : Kruskal
+Graph ..> BfsResult
+Graph ..> DfsResult
+Graph ..> ShortestPaths
+Graph ..> DistanceMatrix
+Graph ..> MinimumSpanningTree
+MinimumSpanningTree o-- Edge
+SimulationSystem ..> ConfigLoader
+ConfigLoader ..> SimulationConfig
+SimulationConfig *-- CityMap
+SimulationConfig *-- RoadNetworkAnalyzer
+SimulationSystem *-- RoadNetworkAnalyzer
+SimulationSystem *-- IncidentManager
+SimulationSystem *-- VehicleManager
+SimulationSystem *-- DispatchManager
+SimulationSystem *-- EmergencyCorridorService
+SimulationSystem *-- ScoreCalculator
+SimulationSystem *-- IndicatorService
+SimulationSystem *-- Operator
+SimulationSystem *-- SimulationEventQueue
+RoadNetworkAnalyzer *-- AdjacencyListGraph
+RoadNetworkAnalyzer *-- AdjacencyMatrixGraph
+RoadNetworkAnalyzer *-- Road
+RoadNetworkAnalyzer --> CityMap
+ResponseTimeMatrix --> RoadNetworkAnalyzer
+EmergencyCorridorService --> RoadNetworkAnalyzer
+DispatchManager --> IncidentManager
+DispatchManager --> VehicleManager
+DispatchManager *-- ResponseTimeMatrix
+DispatchManager *-- DispatchRecord
+DispatchManager ..> VehicleCandidateOrder
+ScoreCalculator ..> DispatchRecord
+IndicatorService *-- Indicators
+IndicatorService --> ResponseTimeMatrix
+IncidentManager o-- Incident
+VehicleManager o-- Vehicle
+IncidentManager *-- HashTable
+IncidentManager *-- BinarySearchTree
+IncidentManager *-- PriorityQueue
+IncidentManager *-- Queue

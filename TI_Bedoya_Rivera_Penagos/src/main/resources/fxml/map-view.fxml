@@ -2,45 +2,73 @@
 
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.canvas.Canvas?>
-<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Button?>
+<?import javafx.scene.control.CheckBox?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.ListView?>
 <?import javafx.scene.control.TextField?>
 <?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.FlowPane?>
+<?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Pane?>
 <?import javafx.scene.layout.VBox?>
 
+<!-- Traffic Map with the dispatch panel on the right (RF-2, RF-6..RF-8, RF-11, RF-12, CyED RF31):
+     the operator watches the city and attends the incidents in the same screen. -->
 <BorderPane xmlns="http://javafx.com/javafx/21"
             xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="controller.MapController"
-            prefWidth="800" prefHeight="600">
-    <padding>
-        <Insets top="16" right="16" bottom="16" left="16"/>
-    </padding>
+            prefWidth="1000" prefHeight="600">
     <center>
-        <Pane fx:id="canvasHolder">
-            <Canvas fx:id="mapCanvas" width="768" height="500"/>
+        <Pane fx:id="canvasHolder" minWidth="200" minHeight="200">
+            <Canvas fx:id="mapCanvas" width="600" height="420"/>
         </Pane>
     </center>
+    <right>
+        <VBox spacing="8" prefWidth="320" minWidth="280" styleClass="card">
+            <BorderPane.margin>
+                <Insets left="10"/>
+            </BorderPane.margin>
+            <Label text="DESPACHO" styleClass="card-title"/>
+            <Label text="Incidentes activos (más urgente arriba)"/>
+            <ListView fx:id="incidentList" VBox.vgrow="ALWAYS" prefHeight="200"/>
+            <Label fx:id="selectionLabel" text="Selecciona un incidente en la lista o haz clic sobre él en el mapa."
+                   wrapText="true" style="-fx-text-fill: #5f6368;"/>
+            <GridPane hgap="6" vgap="6">
+                <Button text="Atender siguiente" onAction="#onAttendNext" styleClass="primary"
+                        maxWidth="Infinity" GridPane.columnIndex="0" GridPane.rowIndex="0"/>
+                <Button text="Asignar sugerido" onAction="#onAssignSuggested"
+                        maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="0"/>
+                <Button text="Iniciar atención" onAction="#onStartAttention"
+                        maxWidth="Infinity" GridPane.columnIndex="0" GridPane.rowIndex="1"/>
+                <Button text="Resolver" onAction="#onResolve" styleClass="success"
+                        maxWidth="Infinity" GridPane.columnIndex="1" GridPane.rowIndex="1"/>
+            </GridPane>
+            <Label fx:id="dispatchLabel" text="" wrapText="true"/>
+            <Label wrapText="true" style="-fx-font-size: 11px; -fx-text-fill: #5f6368;"
+                   text="Vehículos (cuadrado): P patrulla, A ambulancia, B bomberos. Borde: blanco disponible, ámbar en camino, verde atendiendo, gris fuera de servicio. Incidentes (rombo, más grande = más grave): A accidente, R robo, F incendio. Línea verde: corredor de emergencia. Círculo azul: operador."/>
+        </VBox>
+    </right>
     <bottom>
-        <VBox spacing="4">
+        <VBox spacing="6">
             <padding>
                 <Insets top="8"/>
             </padding>
-            <CheckBox fx:id="corridorsCheck" text="Mostrar corredores de emergencia" selected="true"/>
-            <HBox spacing="8">
-                <Label text="Consulta de movilidad:" style="-fx-font-weight: bold;" minWidth="150"/>
-                <TextField fx:id="originField" promptText="Origen x,y" prefWidth="100"/>
-                <TextField fx:id="destinationField" promptText="Destino x,y" prefWidth="100"/>
-                <Button text="Calcular" onAction="#onMobilityQuery"/>
+            <FlowPane hgap="8" vgap="6" alignment="CENTER_LEFT">
+                <CheckBox fx:id="corridorsCheck" text="Corredores de emergencia" selected="true"/>
+                <Label text="  Celdas:" style="-fx-font-weight: bold;"/>
+                <TextField fx:id="originField" promptText="Origen x,y" prefWidth="90"/>
+                <TextField fx:id="destinationField" promptText="Destino x,y" prefWidth="90"/>
+                <Button text="Consultar ruta" onAction="#onMobilityQuery"/>
+                <Button text="Bloquear vía" onAction="#onBlockRoad" styleClass="danger"/>
+                <Button text="Desbloquear vía" onAction="#onUnblockRoad"/>
                 <Button text="Limpiar" onAction="#onClearQuery"/>
-            </HBox>
+            </FlowPane>
             <Label fx:id="mobilityLabel" text="" wrapText="true"/>
-            <Label fx:id="messageLabel" text=""/>
-            <Label wrapText="true" text="W, A, S, D o flechas: mover al operador | U: deshacer el último movimiento | Clic en una celda: ver qué hay en ella y usarla como origen o destino de la consulta"/>
-            <Label wrapText="true" text="Vehículos (cuadrado): P patrulla, A ambulancia, B bomberos. Borde: blanco disponible, ámbar en camino, verde atendiendo, gris fuera de servicio."/>
-            <Label wrapText="true" text="Incidentes (rombo, más grande = más grave): A accidente, R robo, F incendio. Línea verde gruesa: corredor de emergencia. Círculo azul: operador."/>
+            <Label fx:id="messageLabel" text="" wrapText="true"/>
+            <Label wrapText="true" style="-fx-font-size: 11px; -fx-text-fill: #5f6368;"
+                   text="W, A, S, D o flechas: mover al operador | U: deshacer | Clic en una celda: ver qué hay, seleccionar su incidente y usarla como origen o destino de la consulta o de la vía a bloquear."/>
         </VBox>
     </bottom>
 </BorderPane>

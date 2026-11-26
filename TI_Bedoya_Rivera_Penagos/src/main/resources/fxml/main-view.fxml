@@ -3,45 +3,41 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.Separator?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.Region?>
 <?import javafx.scene.layout.VBox?>
 
+<!-- Single window of the application: header with the simulation controls and the game, and below it the
+     scenarios and tools (scenario-view.fxml) with the indicators always visible. Styles in /css/sgmms.css. -->
 <BorderPane xmlns="http://javafx.com/javafx/21"
             xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="controller.MainController"
-            prefWidth="800" prefHeight="600">
-    <padding>
-        <Insets top="16" right="16" bottom="16" left="16"/>
-    </padding>
+            prefWidth="1360" prefHeight="860">
     <top>
-        <Label fx:id="statusLabel" text="SGMMS"/>
-    </top>
-    <center>
-        <VBox spacing="10">
-            <Label fx:id="simulationLabel" text="" wrapText="true"/>
-            <Label fx:id="lastActionLabel" text="" wrapText="true"/>
-        </VBox>
-    </center>
-    <bottom>
-        <VBox spacing="8">
-            <HBox spacing="8">
-                <Button text="Iniciar" onAction="#onStart"/>
+        <VBox styleClass="app-header" spacing="6">
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <VBox spacing="2">
+                    <Label text="SGMMS · Centro de Monitoreo de Palmira" styleClass="app-title"/>
+                    <Label fx:id="statusLabel" text="SGMMS" styleClass="app-subtitle" wrapText="true"/>
+                </VBox>
+                <Region HBox.hgrow="ALWAYS"/>
+                <Button text="Iniciar" onAction="#onStart" styleClass="success"/>
                 <Button text="Pausar" onAction="#onPause"/>
                 <Button text="Reanudar" onAction="#onResume"/>
-                <Button text="Detener" onAction="#onStop"/>
+                <Button text="Detener" onAction="#onStop" styleClass="danger"/>
+                <Separator orientation="VERTICAL"/>
+                <Button text="Guardar" onAction="#onSave" styleClass="primary"/>
+                <Button text="Cargar" onAction="#onLoad"/>
             </HBox>
-            <HBox spacing="8">
-                <Button text="Incidentes" onAction="#onOpenIncidents"/>
-                <Button text="Vehículos" onAction="#onOpenVehicles"/>
-                <Button text="Escenarios" onAction="#onOpenScenarios"/>
-                <Button text="Estadísticas" onAction="#onOpenStatistics"/>
-                <Button text="Árbol de incidentes" onAction="#onOpenIncidentTree"/>
-            </HBox>
-            <HBox spacing="8">
-                <Button text="Guardar simulación" onAction="#onSave"/>
-                <Button text="Cargar simulación" onAction="#onLoad"/>
+            <HBox spacing="16" alignment="CENTER_LEFT">
+                <Label fx:id="simulationLabel" text="" styleClass="app-subtitle"/>
+                <Label fx:id="lastActionLabel" text="" styleClass="app-subtitle"/>
             </HBox>
         </VBox>
-    </bottom>
+    </top>
+    <center>
+        <fx:include fx:id="scenarios" source="scenario-view.fxml"/>
+    </center>
 </BorderPane>

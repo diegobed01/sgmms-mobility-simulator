@@ -10,9 +10,13 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.fxml.FXML;
 import javafx.scene.canvas.Canvas;
+import exceptions.EmptyStructureException;
+import java.util.function.Supplier;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
@@ -37,9 +41,13 @@ import model.structures.LinkedList;
 import view.MapGeometry;
 import view.MapRenderer;
 import view.MapSnapshot;
+import view.IncidentFormatter;
+import view.MonitoringFormatter;
 
 /**
- * Controller of the Traffic Map screen (RF-2, RF-12). It knows the model (CityMap, Operator, VehicleManager,
+ * Controller of the Traffic Map screen (RF-2, RF-12) with the dispatch panel on its right: the active
+ * incidents by priority and the buttons to attend, assign, start and resolve them while the map keeps
+ * moving ({@link MapDispatchActions}, RF-6 to RF-8). It knows the model (CityMap, Operator, VehicleManager,
  * IncidentManager, EmergencyCorridorService) and the view (MapRenderer): it passes the keys to the operator,
  * builds a {@link MapSnapshot} and repaints after every change. The renderer only reads the model.
  * <p>
@@ -82,6 +90,22 @@ public class MapController {
     @FXML
     private Label mobilityLabel;
 
+    /** Dispatch panel next to the map: active incidents by priority. */
+    @FXML
+    private ListView<String> incidentList;
+
+    @FXML
+    private Label selectionLabel;
+
+    @FXML
+    private Label dispatchLabel;
+
+    /** IDs of the rows of {@link #incidentList}, in the same order. */
+    private final LinkedList<String> listedIds = new LinkedList<>();
+    /** Incident chosen by the operator; it stays selected while the list refreshes. */
+    private String selectedIncidentId;
+    private boolean updatingList;
+
     /** Simulation shared with the other windows, used by the mobility query; null with provisional data. */
     private SimulationSystem system;
 
@@ -116,12 +140,25 @@ public class MapController {
         mapCanvas.widthProperty().addListener((observable, oldValue, newValue) -> refresh());
         mapCanvas.heightProperty().addListener((observable, oldValue, newValue) -> refresh());
         mapCanvas.setOnMouseClicked(this::onMouseClicked);
-        // The keys are caught on the scene so the map answers without having to click it first.
+        // The keys are caught on the scene so the map answers without having to click it first. The filter
+        // is removed when the map leaves the window, so going back to the map does not move the operator twice.
         mapCanvas.sceneProperty().addListener((observable, oldScene, scene) -> {
+            if (oldScene != null) {
+                oldScene.removeEventFilter(KeyEvent.KEY_PRESSED, keyFilter);
+            }
             if (scene != null) {
-                scene.addEventFilter(KeyEvent.KEY_PRESSED, this::onKeyPressed);
+                scene.addEventFilter(KeyEvent.KEY_PRESSED, keyFilter);
             }
         });
+        if (incidentList != null) {
+            incidentList.setPlaceholder(new Label("No hay incidentes activos."));
+            incidentList.getSelectionModel().selectedIndexProperty().addListener((observable, oldIndex, index) -> {
+                if (!updatingList) {
+                    int i = index.intValue();
+                    selectIncident(i >= 0 && i < listedIds.size() ? listedIds.get(i) : null);
+                }
+            });
+        }
         refresh();
     }
 
@@ -160,9 +197,11 @@ public class MapController {
         }
     }
 
+    private final javafx.event.EventHandler<KeyEvent> keyFilter = this::onKeyPressed;
+
     private void onKeyPressed(KeyEvent event) {
-        if (keyHandler == null) {
-            return;
+        if (keyHandler == null || event.getTarget() instanceof TextInputControl) {
+            return; // typing a cell in a text field must not move the operator
         }
         OperatorKeyHandler.Outcome outcome = keyHandler.handle(event.getCode().name());
         if (outcome == OperatorKeyHandler.Outcome.IGNORED) {
@@ -193,6 +232,11 @@ public class MapController {
             return;
         }
         messageLabel.setText(buildSnapshot().describeCell(new Position(column, row)));
+        String clicked = MapDispatchActions.incidentAt(system, new Position(column, row));
+        if (clicked != null) {
+            selectIncident(clicked);
+            refreshIncidentList();
+        }
         if (originField != null) {
             // the clicked cell fills the mobility query: first the origin, then the destination
             TextField target = originField.getText().isBlank() || !destinationField.getText().isBlank()
@@ -218,6 +262,182 @@ public class MapController {
             mobilityLabel.setStyle("-fx-text-fill: #c5221f;");
             mobilityLabel.setText(e.getMessage());
         }
+    }
+
+    /** Blocks the road between the two cells of the fields (CyED RF31). */
+    @FXML
+    private void onBlockRoad() {
+        roadAction(true);
+    }
+
+    /** Unblocks the road between the two cells of the fields (CyED RF31). */
+    @FXML
+    private void onUnblockRoad() {
+        roadAction(false);
+    }
+
+    /**
+     * Blocks or unblocks a road of the shared simulation and shows the components and the isolated
+     * incidents found with DFS. The emergency corridors are recomputed without the blocked roads.
+     */
+    private void roadAction(boolean block) {
+        try {
+            Position a = MobilityQuery.parse(originField.getText(), "origen");
+            Position b = MobilityQuery.parse(destinationField.getText(), "destino");
+            String answer = block ? RoadBlockActions.block(system, a, b) : RoadBlockActions.unblock(system, a, b);
+            mobilityLabel.setStyle("-fx-text-fill: #188038;");
+            mobilityLabel.setText(answer);
+            reloadCorridors();
+        } catch (SGMMSException e) {
+            mobilityLabel.setStyle("-fx-text-fill: #c5221f;");
+            mobilityLabel.setText(e.getMessage());
+        }
+        refresh();
+    }
+
+    /** Corridors of the shared simulation; a city split by blocked roads has none. */
+    private void reloadCorridors() {
+        if (system == null) {
+            return;
+        }
+        try {
+            corridors = system.getCorridorService().getEmergencyCorridors();
+            corridorsCheck.setDisable(false);
+            messageLabel.setText("");
+        } catch (SGMMSException e) {
+            corridors = new LinkedList<>();
+            corridorsCheck.setDisable(true);
+            messageLabel.setText("No hay corredores de emergencia: " + e.getMessage());
+        }
+    }
+
+    // ------------------------------------------------------------------ dispatch panel
+
+    @FXML
+    private void onAttendNext() {
+        dispatch(() -> MapDispatchActions.attendNext(system));
+    }
+
+    @FXML
+    private void onAssignSuggested() {
+        dispatch(() -> MapDispatchActions.assignSuggested(system, selectedIncidentId));
+    }
+
+    @FXML
+    private void onStartAttention() {
+        dispatch(() -> MapDispatchActions.startAttention(system, selectedIncidentId));
+    }
+
+    @FXML
+    private void onResolve() {
+        dispatch(() -> MapDispatchActions.resolve(system, selectedIncidentId));
+    }
+
+    /** Runs a dispatch action, shows its answer (green) or its reason (red) and repaints. */
+    private void dispatch(Supplier<String> action) {
+        try {
+            dispatchLabel.setStyle("-fx-text-fill: #188038;");
+            dispatchLabel.setText(action.get());
+        } catch (SGMMSException e) {
+            dispatchLabel.setStyle("-fx-text-fill: #c5221f;");
+            dispatchLabel.setText(e.getMessage());
+        }
+        refresh();
+    }
+
+    private void selectIncident(String id) {
+        selectedIncidentId = id;
+        showSelection();
+    }
+
+    /** Shows the data of the selected incident (ID, type, location, severity, status, vehicle). */
+    private void showSelection() {
+        if (selectionLabel == null) {
+            return;
+        }
+        if (selectedIncidentId == null || incidentManager == null) {
+            selectionLabel.setText("Selecciona un incidente en la lista o haz clic sobre él en el mapa.");
+            return;
+        }
+        try {
+            selectionLabel.setText(IncidentFormatter.detail(incidentManager.findIncidentById(selectedIncidentId)));
+        } catch (SGMMSException e) {
+            selectionLabel.setText(e.getMessage());
+        }
+    }
+
+    /**
+     * Rebuilds the list of active incidents by priority only when it changed, keeping the selection, so
+     * the refresh of every second does not take the row away from the operator.
+     */
+    private void refreshIncidentList() {
+        if (incidentList == null || incidentManager == null) {
+            return;
+        }
+        LinkedList<String> ids = new LinkedList<>();
+        LinkedList<String> lines = new LinkedList<>();
+        try {
+            for (Incident incident : incidentManager.getIncidentsByPriority()) {
+                ids.addLast(incident.getId());
+                lines.addLast(MonitoringFormatter.priorityLine(incident)
+                        + (incident.getAssignedVehicleId() == null ? "" : " · " + incident.getAssignedVehicleId()));
+            }
+        } catch (EmptyStructureException e) {
+            // no active incidents: the placeholder is shown
+        }
+        boolean changed = lines.size() != incidentList.getItems().size();
+        int index = 0;
+        for (String line : lines) {
+            if (!changed && !line.equals(incidentList.getItems().get(index))) {
+                changed = true;
+            }
+            index++;
+        }
+        if (selectedIncidentId != null && !contains(ids, selectedIncidentId)) {
+            selectedIncidentId = null; // it was resolved
+        }
+        if (changed) {
+            updatingList = true;
+            incidentList.getItems().clear();
+            listedIds.clear();
+            for (String line : lines) {
+                incidentList.getItems().add(line);
+            }
+            for (String id : ids) {
+                listedIds.addLast(id);
+            }
+            updatingList = false;
+        }
+        int selectedRow = indexOf(listedIds, selectedIncidentId);
+        if (selectedRow != incidentList.getSelectionModel().getSelectedIndex()) {
+            updatingList = true;
+            if (selectedRow < 0) {
+                incidentList.getSelectionModel().clearSelection();
+            } else {
+                incidentList.getSelectionModel().select(selectedRow);
+                incidentList.scrollTo(selectedRow);
+            }
+            updatingList = false;
+        }
+        showSelection();
+    }
+
+    private static boolean contains(LinkedList<String> ids, String id) {
+        return indexOf(ids, id) >= 0;
+    }
+
+    private static int indexOf(LinkedList<String> ids, String id) {
+        if (id == null) {
+            return -1;
+        }
+        int index = 0;
+        for (String current : ids) {
+            if (current.equals(id)) {
+                return index;
+            }
+            index++;
+        }
+        return -1;
     }
 
     @FXML
@@ -285,7 +505,8 @@ public class MapController {
                 operator == null ? null : operator.getPosition(),
                 vehicles,
                 incidentManager == null ? null : incidentManager.getActiveIncidents(),
-                corridorsCheck.isSelected() ? corridors : null);
+                corridorsCheck.isSelected() ? corridors : null,
+                system == null ? null : system.getNetwork().getBlockedRoads());
     }
 
     /** Repaints the map. Called after every change of the model or of the size of the canvas. */
@@ -295,5 +516,6 @@ public class MapController {
         }
         renderer.draw(mapCanvas.getGraphicsContext2D(), mapCanvas.getWidth(), mapCanvas.getHeight(),
                 buildSnapshot(), facing);
+        refreshIncidentList();
     }
 }

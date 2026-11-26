@@ -17,6 +17,10 @@ public final class Edge<T> implements Serializable {
     private final T target;
     private final double weight;
 
+    /**
+     * Creates the undirected edge {source, target} with its weight.
+     * <p>Time: best, average and worst O(1). Space: O(1).</p>
+     */
     public Edge(T source, T target, double weight) {
         this.source = source;
         this.target = target;
@@ -35,7 +39,7 @@ public final class Edge<T> implements Serializable {
         return weight;
     }
 
-    /** @return true if the edge joins the two vertices, in any order. Time O(1). */
+    /** @return true if the edge joins the two vertices, in any order. Time: best, average and worst O(1) (at most four comparisons). Space O(1). */
     public boolean connects(T a, T b) {
         return (Objects.equals(source, a) && Objects.equals(target, b))
                 || (Objects.equals(source, b) && Objects.equals(target, a));

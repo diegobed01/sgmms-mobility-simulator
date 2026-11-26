@@ -240,8 +240,10 @@ public class SimulationSystem {
      * One simulation second: the clock advances, every EN_ROUTE vehicle moves one cell along its
      * planned route and, when it reaches the incident, the attention starts; then the congestion of the
      * roads is recalculated from the new positions (RF29).
-     * <p>Time: O(v·L + E) with L the length of the routes. Best case O(v + E) when no vehicle is
-     * moving. Space: O(Z) for the congestion counters.</p>
+     * <p>Time: best O(v + E) when no vehicle is moving (only the congestion is recalculated); average
+     * O(v·L + E) with L the length of the routes (each moving vehicle finds its next cell); worst
+     * O(v·L + E + V³) if the network changed and the response matrix is recomputed by the next query.
+     * Space: O(Z) for the congestion counters.</p>
      */
     public synchronized void tick() {
         clock.advance(1);
@@ -279,14 +281,78 @@ public class SimulationSystem {
 
     // ------------------------------------------------------------ network
 
-    /** Blocks a road in both representations of the graph (RF31). */
-    public synchronized void blockRoad(Position a, Position b) throws InvalidMapException {
+    /**
+     * Blocks a road in both representations of the graph (RF31). The vehicles en route whose remaining
+     * route crosses it plan a new one with Dijkstra from where they are (RF32); if the incident can no
+     * longer be reached, the vehicle waits where it is until the road opens again.
+     * <p>Time: O(E) to remove the edge plus O(v·L + k·(V + E) log V) for v vehicles with routes of
+     * length L, k of them replanned. Space: O(V + E).</p>
+     *
+     * @return how many vehicles changed their route
+     * @throws InvalidMapException if no road joins the two cells
+     */
+    public synchronized int blockRoad(Position a, Position b) throws InvalidMapException {
         network.blockRoad(a, b);
+        int rerouted = 0;
+        for (Vehicle vehicle : vehicles.getAllVehicles()) {
+            if (isEnRoute(vehicle) && remainingRouteUses(vehicle, a, b)) {
+                replan(vehicle);
+                rerouted++;
+            }
+        }
+        return rerouted;
     }
 
-    /** Unblocks a road (RF31). */
+    /**
+     * Unblocks a road (RF31). The vehicles that were waiting because their incident was unreachable
+     * plan their route again.
+     * <p>Time: O(deg) plus O(k·(V + E) log V) for k waiting vehicles. Space: O(V + E).</p>
+     */
     public synchronized void unblockRoad(Position a, Position b) throws InvalidMapException {
         network.unblockRoad(a, b);
+        for (Vehicle vehicle : vehicles.getAllVehicles()) {
+            if (isEnRoute(vehicle) && !routeEndsAtIncident(vehicle)) {
+                replan(vehicle);
+            }
+        }
+    }
+
+    private static boolean isEnRoute(Vehicle vehicle) {
+        return vehicle.getStatus() == VehicleStatus.EN_ROUTE && vehicle.getPlannedRoute() != null
+                && vehicle.getAssignedIncidentId() != null;
+    }
+
+    /** Whether the part of the route still ahead of the vehicle goes through the road a-b. */
+    private static boolean remainingRouteUses(Vehicle vehicle, Position a, Position b) {
+        boolean ahead = false;
+        Position previous = null;
+        for (Position step : vehicle.getPlannedRoute()) {
+            if (!ahead && step.equals(vehicle.getPosition())) {
+                ahead = true;
+            } else if (ahead && ((previous.equals(a) && step.equals(b)) || (previous.equals(b) && step.equals(a)))) {
+                return true;
+            }
+            previous = step;
+        }
+        return false;
+    }
+
+    private boolean routeEndsAtIncident(Vehicle vehicle) {
+        LinkedList<Position> route = vehicle.getPlannedRoute();
+        Incident target = incidents.findIncidentById(vehicle.getAssignedIncidentId());
+        return !route.isEmpty() && route.get(route.size() - 1).equals(target.getLocation());
+    }
+
+    /** Dijkstra again from the current cell; an unreachable incident leaves the vehicle waiting. */
+    private void replan(Vehicle vehicle) {
+        Incident target = incidents.findIncidentById(vehicle.getAssignedIncidentId());
+        LeastCostRoute route = network.findLeastCostRoute(vehicle.getPosition(), target.getLocation());
+        LinkedList<Position> plan = route.getRoute();
+        if (!route.isReachable()) {
+            plan = new LinkedList<>();
+            plan.addLast(vehicle.getPosition());
+        }
+        vehicle.setPlannedRoute(plan);
     }
 
     /**
@@ -301,7 +367,9 @@ public class SimulationSystem {
 
     /**
      * Recalculates every indicator of the Monitoring Center (RF-13, RF30, RF33a).
-     * <p>Time: O(i + v) while the network does not change. Space: O(1).</p>
+     * <p>Time: best and average O(i + v) while the network does not change (BFS and matrix cached, O(1)
+     * per incident); worst O(i + v + V³) after a change of the network (Floyd-Warshall runs again).
+     * Space: O(1) besides the caches.</p>
      */
     public synchronized Indicators refreshIndicators() {
         indicators.refresh(incidents.getActiveIncidents(), vehicles.getAllVehicles(), operator.getScore(),
