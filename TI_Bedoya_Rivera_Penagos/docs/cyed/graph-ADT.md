@@ -1,6 +1,6 @@
-Diego Bedoya - A00416492  
-Martin Rivera - A00XXXXXX  
-Juan David Penagos - A00XXXXXX
+Diego Bedoya  
+Martin Rivera  
+Juan David Penagos
 
 # Abstract Data Types — Graph and Union-Find (CyED I, Delivery 2)
 

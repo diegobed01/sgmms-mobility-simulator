@@ -240,8 +240,10 @@ public class SimulationSystem {
      * One simulation second: the clock advances, every EN_ROUTE vehicle moves one segment of its
      * planned route and, when it reaches the incident, the attention starts; then the congestion of the
      * roads is recalculated from the new positions (RF29).
-     * <p>Time: O(v·L + E) with L the length of the routes. Best case O(v + E) when no vehicle is
-     * moving. Space: O(Z) for the congestion counters.</p>
+     * <p>Time: best O(v + E) when no vehicle is moving (only the congestion is recalculated); average
+     * O(v·L + E) with L the length of the routes (each moving vehicle finds its next cell); worst
+     * O(v·L + E + V³) if the network changed and the response matrix is recomputed by the next query.
+     * Space: O(Z) for the congestion counters.</p>
      */
     public synchronized void tick() {
         clock.advance(1);
@@ -301,7 +303,9 @@ public class SimulationSystem {
 
     /**
      * Recalculates every indicator of the Monitoring Center (RF-13, RF30, RF33a).
-     * <p>Time: O(i + v) while the network does not change. Space: O(1).</p>
+     * <p>Time: best and average O(i + v) while the network does not change (BFS and matrix cached, O(1)
+     * per incident); worst O(i + v + V³) after a change of the network (Floyd-Warshall runs again).
+     * Space: O(1) besides the caches.</p>
      */
     public synchronized Indicators refreshIndicators() {
         indicators.refresh(incidents.getActiveIncidents(), vehicles.getAllVehicles(), operator.getScore(),

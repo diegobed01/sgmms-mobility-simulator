@@ -102,8 +102,9 @@ public class ConfigLoader {
 
     /**
      * Reads the vehicles. They start AVAILABLE and without an assigned incident.
-     * <p>Time: O(V) average (duplicate IDs are detected with the custom {@link HashTable}).
-     * Space: O(V).</p>
+     * <p>Time: best O(1) (the first vehicle is invalid and the load stops), average O(V) (duplicate IDs
+     * are detected with the custom {@link HashTable} in O(1) average each), worst O(V²) if every ID
+     * collided in one bucket. Space: O(V).</p>
      *
      * @throws InvalidConfigurationException if the file is invalid, an ID is repeated, a type is
      *                                       unknown or a vehicle is outside the map or on an obstacle

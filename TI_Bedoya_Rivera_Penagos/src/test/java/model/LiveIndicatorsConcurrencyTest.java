@@ -1,9 +1,8 @@
 package model;
 
+import model.structures.HashTable;
 import org.junit.jupiter.api.Test;
 
-import java.util.EnumMap;
-import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -25,10 +24,10 @@ class LiveIndicatorsConcurrencyTest {
         IncidentManager incidents = new IncidentManager(map);
         VehicleManager vehicles = new VehicleManager(map);
         vehicles.registerVehicle("PAT-01", VehicleType.PATROL, new Position(0, 0));
-        Map<CellType, Double> robberies = new EnumMap<>(CellType.class);
+        HashTable<CellType, Double> robberies = new HashTable<>();
         robberies.put(CellType.RESIDENTIAL, 1.0);
         robberies.put(CellType.COMMERCIAL, 1.0);
-        IncidentGenerator generator = new IncidentGenerator(map, robberies, new EnumMap<>(CellType.class), 3,
+        IncidentGenerator generator = new IncidentGenerator(map, robberies, new HashTable<>(), 3,
                 new Random(7), incidents);
         IndicatorService indicators = new IndicatorService();
         AtomicReference<Throwable> failure = new AtomicReference<>();

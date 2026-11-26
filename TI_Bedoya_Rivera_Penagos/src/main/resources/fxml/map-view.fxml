@@ -36,9 +36,14 @@
                 <Button text="Calcular" onAction="#onMobilityQuery"/>
                 <Button text="Limpiar" onAction="#onClearQuery"/>
             </HBox>
+            <HBox spacing="8">
+                <Label text="Vías (celdas de origen y destino):" style="-fx-font-weight: bold;" minWidth="150"/>
+                <Button text="Bloquear vía" onAction="#onBlockRoad"/>
+                <Button text="Desbloquear vía" onAction="#onUnblockRoad"/>
+            </HBox>
             <Label fx:id="mobilityLabel" text="" wrapText="true"/>
             <Label fx:id="messageLabel" text=""/>
-            <Label wrapText="true" text="W, A, S, D o flechas: mover al operador | U: deshacer el último movimiento | Clic en una celda: ver qué hay en ella y usarla como origen o destino de la consulta"/>
+            <Label wrapText="true" text="W, A, S, D o flechas: mover al operador | U: deshacer el último movimiento | Clic en una celda: ver qué hay en ella y usarla como origen o destino de la consulta o de la vía a bloquear (dos celdas vecinas o unidas por una ruta)"/>
             <Label wrapText="true" text="Vehículos (cuadrado): P patrulla, A ambulancia, B bomberos. Borde: blanco disponible, ámbar en camino, verde atendiendo, gris fuera de servicio."/>
             <Label wrapText="true" text="Incidentes (rombo, más grande = más grave): A accidente, R robo, F incendio. Línea verde gruesa: corredor de emergencia. Círculo azul: operador."/>
         </VBox>
