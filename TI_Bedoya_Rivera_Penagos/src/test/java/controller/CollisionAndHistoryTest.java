@@ -6,7 +6,6 @@ import model.Position;
 import model.Severity;
 import model.SimulationSystem;
 import model.Vehicle;
-import model.VehicleStatus;
 import model.structures.LinkedList;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,15 +32,21 @@ class CollisionAndHistoryTest {
         AppContext.set(null);
     }
 
-    /** Sends a vehicle to an incident and advances until it is attending there. */
-    private Vehicle sendTo(Incident incident) {
-        DispatchActions actions = new DispatchActions(system);
-        Vehicle vehicle = actions.suggest(incident.getId());
-        actions.assign(vehicle.getId(), incident.getId());
-        for (int s = 0; s < 60 && vehicle.getStatus() == VehicleStatus.EN_ROUTE; s++) {
-            system.tick();
+    /** Sends PAT-01 from (0,3) to a robbery at (4,7): on the way down it passes (4,6), where BOM-02 is parked. */
+    private Vehicle sendPatrolThroughTheFireTruck() {
+        Incident robbery = system.reportIncident(IncidentType.ROBBERY, new Position(4, 7), Severity.LOW, "Robo");
+        system.assign("PAT-01", robbery.getId());
+        return system.getVehicleManager().findVehicleById("PAT-01");
+    }
+
+    private int activeAccidentsAt(Position cell) {
+        int count = 0;
+        for (Incident incident : system.getIncidentManager().getActiveIncidents()) {
+            if (incident.getType() == IncidentType.ACCIDENT && incident.getLocation().equals(cell)) {
+                count++;
+            }
         }
-        return vehicle;
+        return count;
     }
 
     @Test
@@ -54,41 +59,87 @@ class CollisionAndHistoryTest {
     }
 
     @Test
-    void twoVehiclesInTheSameCell_generateAHighAccident() {
-        // Arrange: a patrol and a fire truck attend two incidents in the same cell
-        Incident robbery = system.reportIncident(IncidentType.ROBBERY, new Position(2, 3), Severity.LOW, "Robo");
-        Incident fire = system.reportIncident(IncidentType.FIRE, new Position(2, 3), Severity.LOW, "Incendio");
-        sendTo(robbery);
-        sendTo(fire);
+    void vehicleEnteringTheCellOfAnother_causesAHighAccidentInThatSameSecond() {
+        // Arrange
+        Vehicle patrol = sendPatrolThroughTheFireTruck();
+        for (int s = 0; s < 6; s++) {
+            system.tick(); // (1,3) .. (4,3), (4,4), (4,5): no one there
+        }
+        assertEquals(0, activeAccidentsAt(new Position(4, 6)));
 
-        // Act
+        // Act: the seventh second the patrol enters (4,6), where BOM-02 is
+        system.tick();
+
+        // Assert: the accident already exists, before anyone asks for it
+        assertEquals(new Position(4, 6), patrol.getPosition());
+        assertEquals(1, activeAccidentsAt(new Position(4, 6)));
         LinkedList<Incident> accidents = system.detectCollisions();
-
-        // Assert
         assertEquals(1, accidents.size());
         Incident collision = accidents.getFirst();
         assertEquals(IncidentType.ACCIDENT, collision.getType());
-        assertEquals(new Position(2, 3), collision.getLocation());
         assertEquals(Severity.HIGH, collision.getSeverity());
         assertTrue(collision.getDescription().startsWith("Colisión"));
+        assertTrue(collision.getDescription().contains("PAT-01") && collision.getDescription().contains("BOM-02"));
     }
 
     @Test
     void sameCollision_isRegisteredOnlyOnce() {
         // Arrange
-        Incident robbery = system.reportIncident(IncidentType.ROBBERY, new Position(2, 3), Severity.LOW, "Robo");
-        Incident fire = system.reportIncident(IncidentType.FIRE, new Position(2, 3), Severity.LOW, "Incendio");
-        sendTo(robbery);
-        sendTo(fire);
-        int before = system.getIncidentManager().getActiveIncidentCount();
+        sendPatrolThroughTheFireTruck();
+        for (int s = 0; s < 7; s++) {
+            system.tick();
+        }
         system.detectCollisions();
 
-        // Act: next second, the vehicles are still in the same cell
+        // Act: the next seconds the patrol leaves the cell and goes on
+        system.tick();
         LinkedList<Incident> again = system.detectCollisions();
 
         // Assert
         assertTrue(again.isEmpty());
-        assertEquals(before + 1, system.getIncidentManager().getActiveIncidentCount());
+        assertEquals(1, activeAccidentsAt(new Position(4, 6)));
+    }
+
+    @Test
+    void twoVehiclesMeetingHeadOn_causeOneAccident() {
+        // Arrange: on the main road PAT-01 goes right from (0,3) and AMB-01 comes down from (5,0) and goes left
+        Incident robbery = system.reportIncident(IncidentType.ROBBERY, new Position(9, 3), Severity.LOW, "Robo");
+        Incident injured = system.reportIncident(IncidentType.ACCIDENT, new Position(0, 3), Severity.LOW, "Herido");
+        system.assign("PAT-01", robbery.getId());
+        system.assign("AMB-01", injured.getId());
+
+        // Act: they meet around (4,3) after four seconds
+        int found = 0;
+        for (int s = 0; s < 6; s++) {
+            system.tick();
+            for (Incident accident : system.detectCollisions()) {
+                if (accident.getDescription().contains("chocaron")) {
+                    found++; // the detector may also warn about the routes crossing the main road (LOW)
+                }
+            }
+        }
+
+        // Assert
+        assertEquals(1, found);
+        assertTrue(activeAccidentsAt(new Position(3, 3)) + activeAccidentsAt(new Position(4, 3)) >= 1);
+    }
+
+    @Test
+    void arrivingAtItsOwnIncident_isNotACollision() {
+        // Arrange: two incidents in the same cell, attended by a patrol and a fire truck
+        Incident robbery = system.reportIncident(IncidentType.ROBBERY, new Position(2, 3), Severity.LOW, "Robo");
+        Incident fire = system.reportIncident(IncidentType.FIRE, new Position(2, 3), Severity.LOW, "Incendio");
+        system.assign("PAT-01", robbery.getId());
+        DispatchActions actions = new DispatchActions(system);
+        actions.assign(actions.suggest(fire.getId()).getId(), fire.getId());
+
+        // Act
+        for (int s = 0; s < 30; s++) {
+            system.tick();
+        }
+
+        // Assert: both are attending at (2,3) and no accident was created there
+        assertEquals(0, activeAccidentsAt(new Position(2, 3)));
     }
 
     @Test

@@ -45,6 +45,8 @@ public class SimulationSystem {
     /** Collisions between vehicles and congested zones that become accidents (RF-4). */
     private final AccidentDetector accidentDetector;
     private ScoreResult lastScore;
+    /** Accidents caused by collisions in {@link #tick()}, waiting to be reported by {@link #detectCollisions()}. */
+    private final LinkedList<Incident> collisionAccidents = new LinkedList<>();
 
     /** Maximum number of vehicles in a 3 x 3 zone before it counts as critical congestion. */
     public static final int ZONE_VEHICLE_LIMIT = 3;
@@ -177,17 +179,24 @@ public class SimulationSystem {
     }
 
     /**
-     * Collisions of this second (RF-4): every accident found by the {@link AccidentDetector} (two vehicles
-     * in the same cell, a congested zone or two routes crossing a main road at the same time) is registered
-     * as an ACCIDENT, unless there already is an active accident in that cell. Severity: same cell HIGH,
-     * congestion MEDIUM, risky crossing LOW.
+     * Accidents of this second (RF-4). The collisions between vehicles (same cell or crossing each other)
+     * were already registered by {@link #tick()} at the moment they happened, with severity HIGH; they are
+     * returned here so the screen can show them. Besides, the {@link AccidentDetector} adds a congested zone
+     * (MEDIUM) or two routes crossing a main road at the same time (LOW), unless there already is an active
+     * accident in that cell.
      * <p>Time: O(n² + Z·n + r²) of the detector plus O(a·i) to skip repeated accidents. Space: O(a).</p>
      *
      * @return the accidents registered now (empty if none)
      */
     public synchronized LinkedList<Incident> detectCollisions() {
         LinkedList<Incident> created = new LinkedList<>();
+        while (!collisionAccidents.isEmpty()) {
+            created.addLast(collisionAccidents.removeFirst()); // already registered by tick()
+        }
         for (AccidentReport report : accidentDetector.detect(vehicles.getAllVehicles())) {
+            if (report.getCriterion() == AccidentCriterion.SAME_POSITION) {
+                continue; // collisions are registered by tick() at the moment they happen
+            }
             if (hasActiveAccidentAt(report.getPosition())) {
                 continue;
             }
@@ -199,6 +208,51 @@ public class SimulationSystem {
             }
         }
         return created;
+    }
+
+    /**
+     * RF-4: two vehicles that end up in the same cell, or that cross each other (they swap cells in the
+     * same second), cause an accident at once, in the same second of the simulation. Only a vehicle that
+     * moved can cause it, and a vehicle that just reached its own incident does not (it is attending the
+     * scene, not crashing). One accident per cell: if there is already an active accident there, nothing
+     * new is registered.
+     * <p>Time: O(v^2) for v vehicles. Space: O(v^2) for the pairs already crashed.</p>
+     */
+    private void registerCollisions(Vehicle[] fleet, Position[] before, boolean[] arrived) {
+        boolean[][] crashed = new boolean[fleet.length][fleet.length]; // one accident per pair of vehicles
+        for (int i = 0; i < fleet.length; i++) {
+            Position now = fleet[i].getPosition();
+            boolean moved = !now.equals(before[i]);
+            if (!moved || arrived[i]) {
+                continue;
+            }
+            for (int j = 0; j < fleet.length; j++) {
+                if (j == i || crashed[i][j]) {
+                    continue;
+                }
+                Position other = fleet[j].getPosition();
+                boolean sameCell = other.equals(now);
+                boolean crossed = other.equals(before[i]) && before[j].equals(now);
+                if (sameCell || crossed) {
+                    crashed[i][j] = true;
+                    crashed[j][i] = true;
+                    collide(fleet[i], fleet[j], now);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void collide(Vehicle first, Vehicle second, Position cell) {
+        if (hasActiveAccidentAt(cell)) {
+            return;
+        }
+        try {
+            collisionAccidents.addLast(incidents.registerIncident(IncidentType.ACCIDENT, cell, Severity.HIGH,
+                    "Colisión: " + first.getId() + " y " + second.getId() + " chocaron en " + cell));
+        } catch (InvalidIncidentException e) {
+            // a cell that cannot hold an incident is skipped
+        }
     }
 
     private boolean hasActiveAccidentAt(Position position) {
@@ -238,8 +292,9 @@ public class SimulationSystem {
 
     /**
      * One simulation second: the clock advances, every EN_ROUTE vehicle moves one cell along its
-     * planned route and, when it reaches the incident, the attention starts; then the congestion of the
-     * roads is recalculated from the new positions (RF29).
+     * planned route and, when it reaches the incident, the attention starts. Two vehicles that meet in the
+     * same cell or cross each other cause an accident right away (RF-4). Then the congestion of the roads is
+     * recalculated from the new positions (RF29).
      * <p>Time: best O(v + E) when no vehicle is moving (only the congestion is recalculated); average
      * O(v·L + E) with L the length of the routes (each moving vehicle finds its next cell); worst
      * O(v·L + E + V³) if the network changed and the response matrix is recomputed by the next query.
@@ -247,16 +302,31 @@ public class SimulationSystem {
      */
     public synchronized void tick() {
         clock.advance(1);
-        for (Vehicle vehicle : vehicles.getAllVehicles()) {
+        LinkedList<Vehicle> all = vehicles.getAllVehicles();
+        Vehicle[] fleet = new Vehicle[all.size()];
+        Position[] before = new Position[fleet.length];
+        boolean[] arrived = new boolean[fleet.length];
+        int n = 0;
+        for (Vehicle vehicle : all) {
+            fleet[n] = vehicle;
+            before[n] = vehicle.getPosition();
+            n++;
+        }
+        for (int i = 0; i < fleet.length; i++) {
+            Vehicle vehicle = fleet[i];
             if (vehicle.getStatus() != VehicleStatus.EN_ROUTE || vehicle.getPlannedRoute() == null) {
                 continue;
             }
             Position position = mover.stepOneCell(vehicle, vehicle.getPlannedRoute());
             Incident target = incidents.findIncidentById(vehicle.getAssignedIncidentId());
-            if (position.equals(target.getLocation()) && target.getStatus() == IncidentStatus.PENDING) {
-                dispatch.startAttention(target.getId());
+            if (position.equals(target.getLocation())) {
+                arrived[i] = true;
+                if (target.getStatus() == IncidentStatus.PENDING) {
+                    dispatch.startAttention(target.getId());
+                }
             }
         }
+        registerCollisions(fleet, before, arrived);
         network.updateCongestion(vehicles.getAllVehicles());
     }
 
