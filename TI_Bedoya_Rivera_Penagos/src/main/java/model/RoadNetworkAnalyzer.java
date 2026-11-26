@@ -17,8 +17,10 @@ import model.structures.ShortestPaths;
  * <ul>
  *   <li>every walkable cell is a vertex;</li>
  *   <li>every road segment is an edge whose weight is {@code baseDistance x congestionFactor}. By
- *       default every pair of 4-adjacent walkable cells is a road of base distance 1; the routes file
- *       can change those distances or add longer segments.</li>
+ *       default every pair of 4-adjacent cells where at least one is a road cell (ROAD or MAIN_ROAD) is a
+ *       road of base distance 1: vehicles drive only on roads, and a house or shop is only joined to the
+ *       roads next to it, so it can be the destination of an incident but never a shortcut. The routes
+ *       file can change those distances or add longer straight segments made only of road cells.</li>
  * </ul>
  * <p>The graph is kept in two representations (dual representation, technical requirement 15):
  * adjacency lists, O(V + E) space, for BFS, DFS, Dijkstra, Prim and Kruskal; and an adjacency matrix,
@@ -71,11 +73,16 @@ public class RoadNetworkAnalyzer {
                 if (!map.isWalkable(x, y)) {
                     continue;
                 }
-                if (map.isWalkable(x + 1, y)) {
-                    addGridRoad(new Position(x, y), new Position(x + 1, y));
+                Position cell = new Position(x, y);
+                Position right = new Position(x + 1, y);
+                Position down = new Position(x, y + 1);
+                // A vehicle only drives on road cells: a house or a shop is joined to the roads next to it
+                // (so it can be the destination of an incident) but never to another house or shop.
+                if (map.isWalkable(right) && (isDrivable(cell) || isDrivable(right))) {
+                    addGridRoad(cell, right);
                 }
-                if (map.isWalkable(x, y + 1)) {
-                    addGridRoad(new Position(x, y), new Position(x, y + 1));
+                if (map.isWalkable(down) && (isDrivable(cell) || isDrivable(down))) {
+                    addGridRoad(cell, down);
                 }
             }
         }
@@ -101,6 +108,11 @@ public class RoadNetworkAnalyzer {
                     || route.getOrigin().equals(route.getDestination())) {
                 throw new InvalidMapException("La ruta referencia una zona inexistente: "
                         + (route == null ? "null" : route.getOrigin() + " -> " + route.getDestination()) + ".");
+            }
+            if (!runsOnRoads(route.getOrigin(), route.getDestination())) {
+                throw new InvalidMapException("La ruta " + route.getOrigin() + " -> " + route.getDestination()
+                        + " debe ir en línea recta y solo por celdas de vía (no puede atravesar casas, comercios"
+                        + " ni obstáculos).");
             }
             if (!(route.getDistance() > 0) || Double.isInfinite(route.getDistance())) {
                 throw new InvalidMapException("La ruta " + route.getOrigin() + " -> " + route.getDestination()
@@ -476,7 +488,110 @@ public class RoadNetworkAnalyzer {
         if (!paths.isReachable(destination)) {
             return new LeastCostRoute(Double.POSITIVE_INFINITY, new LinkedList<>(), false);
         }
-        return new LeastCostRoute(paths.getDistance(destination), paths.getPath(destination), true);
+        LinkedList<Position> path = paths.getPath(destination);
+        double cost = paths.getDistance(destination);
+        LinkedList<Position> driven = aroundBuildings(path);
+        if (driven != path) {
+            cost = costOf(driven, cost);
+        }
+        return new LeastCostRoute(cost, driven, true);
+    }
+
+    /**
+     * Whether a vehicle can drive on the cell: only ROAD and MAIN_ROAD. Houses, shops and obstacles are
+     * not roads (a house or shop can only be the first or last cell of a route, where the incident is).
+     */
+    public boolean isDrivable(Position cell) {
+        try {
+            if (cell == null || !map.isInside(cell)) {
+                return false;
+            }
+            CellType type = map.getCellType(cell);
+            return type == CellType.ROAD || type == CellType.MAIN_ROAD;
+        } catch (InvalidPositionException e) {
+            return false;
+        }
+    }
+
+    /** A road of the routes file must be a straight line whose cells are all road cells. */
+    private boolean runsOnRoads(Position from, Position to) {
+        if (from.getX() != to.getX() && from.getY() != to.getY()) {
+            return false;
+        }
+        int dx = Integer.signum(to.getX() - from.getX());
+        int dy = Integer.signum(to.getY() - from.getY());
+        Position cell = from;
+        while (true) {
+            if (!isDrivable(cell)) {
+                return false;
+            }
+            if (cell.equals(to)) {
+                return true;
+            }
+            cell = new Position(cell.getX() + dx, cell.getY() + dy);
+        }
+    }
+
+    /**
+     * A house or shop joined to two roads that turn the corner around it could be used as a shortcut of
+     * the same cost as the road cell on the other side of the corner. Dijkstra may pick either one, so
+     * the house is replaced by that road cell. Only the first and the last cell may stay a building.
+     * <p>Time O(L) for a route of L cells. Space O(L).</p>
+     *
+     * @return the same list if nothing changed, otherwise a new route
+     */
+    private LinkedList<Position> aroundBuildings(LinkedList<Position> path) {
+        int size = path.size();
+        Position[] cells = new Position[size];
+        int i = 0;
+        for (Position cell : path) {
+            cells[i++] = cell;
+        }
+        boolean changed = false;
+        for (i = 1; i < size - 1; i++) {
+            if (isDrivable(cells[i])) {
+                continue;
+            }
+            Position before = cells[i - 1];
+            Position after = cells[i + 1];
+            Position corner = cells[i].getX() == before.getX()
+                    ? new Position(after.getX(), before.getY())
+                    : new Position(before.getX(), after.getY());
+            if (isDrivable(corner) && usable(before, corner) && usable(corner, after)) {
+                cells[i] = corner;
+                changed = true;
+            }
+        }
+        if (!changed) {
+            return path;
+        }
+        LinkedList<Position> result = new LinkedList<>();
+        for (Position cell : cells) {
+            result.addLast(cell);
+        }
+        return result;
+    }
+
+    private boolean usable(Position a, Position b) {
+        Road road = findRoad(a, b);
+        return road != null && !isBlocked(a, b);
+    }
+
+    /** Sum of the weights of the roads of the route, or the given cost if a road is missing. */
+    private double costOf(LinkedList<Position> route, double fallback) {
+        double total = 0;
+        Position previous = null;
+        for (Position cell : route) {
+            if (previous != null) {
+                Road road = findRoad(previous, cell);
+                if (road == null) {
+                    return fallback;
+                }
+                total += road.getWeight();
+            }
+            previous = cell;
+        }
+        return total;
     }
 
     // ---------------------------------------------------------------- helpers
