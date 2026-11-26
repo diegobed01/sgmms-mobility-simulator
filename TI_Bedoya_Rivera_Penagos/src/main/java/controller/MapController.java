@@ -4,6 +4,10 @@ import exceptions.InvalidIncidentException;
 import exceptions.InvalidMapException;
 import exceptions.InvalidPositionException;
 import exceptions.InvalidVehicleException;
+import exceptions.SGMMSException;
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.fxml.FXML;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.control.CheckBox;
@@ -11,6 +15,7 @@ import javafx.scene.control.Label;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
+import javafx.util.Duration;
 import model.CityMap;
 import model.Direction;
 import model.EmergencyCorridorService;
@@ -22,6 +27,7 @@ import model.Operator;
 import model.Position;
 import model.Road;
 import model.Severity;
+import model.SimulationSystem;
 import model.Vehicle;
 import model.VehicleManager;
 import model.VehicleStatus;
@@ -76,6 +82,8 @@ public class MapController {
     private Direction facing = Direction.DOWN;
     /** Vehicles given by another screen with {@link #setVehicles}; null means the ones of the vehicle manager. */
     private LinkedList<Vehicle> externalVehicles;
+    /** Repaints the shared simulation every second (vehicles moving, new incidents). */
+    private Timeline autoRefresh;
 
     @FXML
     private void initialize() {
@@ -172,6 +180,46 @@ public class MapController {
             return;
         }
         messageLabel.setText(buildSnapshot().describeCell(new Position(column, row)));
+    }
+
+    /**
+     * Shows the simulation shared by every window instead of the provisional data: the map and vehicles
+     * loaded from the JSON files, the incidents of every screen, the operator and the emergency corridors
+     * of the road graph. The map is repainted every second, so the vehicles en route are seen moving along
+     * their planned route. Null keeps the provisional data.
+     */
+    public void setSystem(SimulationSystem system) {
+        if (system == null) {
+            return;
+        }
+        map = system.getMap();
+        operator = system.getOperator();
+        keyHandler = new OperatorKeyHandler(operator);
+        vehicleManager = system.getVehicleManager();
+        incidentManager = system.getIncidentManager();
+        externalVehicles = null;
+        try {
+            corridors = system.getCorridorService().getEmergencyCorridors();
+            corridorsCheck.setDisable(false);
+        } catch (SGMMSException e) {
+            corridors = new LinkedList<>();
+            corridorsCheck.setDisable(true);
+            messageLabel.setText("No se pudieron calcular los corredores de emergencia: " + e.getMessage());
+        }
+        if (autoRefresh == null) {
+            autoRefresh = new Timeline(new KeyFrame(Duration.seconds(1), event -> refresh()));
+            autoRefresh.setCycleCount(Animation.INDEFINITE);
+            autoRefresh.play();
+        }
+        refresh();
+    }
+
+    /** Stops the automatic repaint; the scenario window calls it when it changes of screen or closes. */
+    public void stop() {
+        if (autoRefresh != null) {
+            autoRefresh.stop();
+            autoRefresh = null;
+        }
     }
 
     /**

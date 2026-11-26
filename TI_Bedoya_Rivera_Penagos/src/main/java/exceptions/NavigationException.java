@@ -1,7 +1,7 @@
 package exceptions;
 
 /** Thrown when the operator cannot navigate to a scenario (null target or a scenario that fails to load). */
-public class NavigationException extends RuntimeException {
+public class NavigationException extends SGMMSException {
 
     public NavigationException(String message) {
         super(message);

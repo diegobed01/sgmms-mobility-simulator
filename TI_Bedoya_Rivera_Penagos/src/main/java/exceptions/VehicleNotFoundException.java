@@ -1,7 +1,7 @@
 package exceptions;
 
 /** Thrown when a vehicle ID does not correspond to any registered vehicle. */
-public class VehicleNotFoundException extends RuntimeException {
+public class VehicleNotFoundException extends SGMMSException {
     private static final long serialVersionUID = 1L;
 
     public VehicleNotFoundException(String vehicleId) {
