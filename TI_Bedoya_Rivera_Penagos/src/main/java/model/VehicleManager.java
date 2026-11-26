@@ -9,7 +9,7 @@ import model.structures.LinkedList;
 
 /**
  * Registers and queries the attention vehicles (RF-6) and controls their life cycle:
- * AVAILABLE -> EN_ROUTE -> ATTENDING -> AVAILABLE, plus AVAILABLE <-> OUT_OF_SERVICE.
+ * AVAILABLE -&gt; EN_ROUTE -&gt; ATTENDING -&gt; AVAILABLE, plus AVAILABLE &lt;-&gt; OUT_OF_SERVICE.
  * Vehicles are stored in a hash table keyed by ID. It implements {@link VehicleLookup} so the
  * IncidentManager can check that a vehicle exists.
  * <p>

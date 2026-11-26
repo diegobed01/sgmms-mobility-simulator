@@ -11,11 +11,22 @@ public class ScoreResult {
     private final boolean routingBonusApplied;
     private final boolean resourcePenaltyApplied;
 
+    /**
+     * Creates the immutable result of scoring one incident without the routing part (RF-14).
+     * <p>Time: O(1). Space: O(1).</p>
+     *
+     * @param points       points earned for the incident (base + bonus)
+     * @param bonusApplied true if the speed bonus was added
+     * @param updatedScore operator score after adding the points
+     */
     public ScoreResult(int points, boolean bonusApplied, int updatedScore) {
         this(points, bonusApplied, updatedScore, false, false);
     }
 
-    /** Result with the routing part of the formula (CyED RF35). */
+    /**
+     * Result with the routing part of the formula (CyED RF35).
+     * <p>Time: O(1). Space: O(1).</p>
+     */
     public ScoreResult(int points, boolean bonusApplied, int updatedScore,
                        boolean routingBonusApplied, boolean resourcePenaltyApplied) {
         this.points = points;

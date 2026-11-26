@@ -37,6 +37,9 @@ public class SimulationController {
     private String lastError;
 
     /**
+     * Creates a stopped simulation. No thread is started until the START order.
+     * <p>Time: O(1). Space: O(1).</p>
+     *
      * @param cycleIntervalMs milliseconds between two cycles
      * @throws SimulationControlException if the interval is not positive
      */

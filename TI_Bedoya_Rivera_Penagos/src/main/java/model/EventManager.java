@@ -50,6 +50,10 @@ public class EventManager {
     private int score;
 
     /**
+     * Creates an empty event manager that validates targets against the given lists. The lists are
+     * kept by reference, not copied.
+     * <p>Time: O(1). Space: O(1).</p>
+     *
      * @param incidents incidents that exist in the simulation (an incident event is valid only if its target is here)
      * @param vehicles  vehicles that exist in the simulation (a vehicle event is valid only if its target is here)
      * @throws InvalidEventException if a list is null

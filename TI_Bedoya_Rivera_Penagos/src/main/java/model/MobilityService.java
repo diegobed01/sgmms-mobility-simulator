@@ -15,6 +15,10 @@ public class MobilityService {
     private final CityMap map;
 
     /**
+     * Prepares the service for a map: finds a walkable cell and builds the road network over it.
+     * <p>Time: O(W·H) for a map of W columns and H rows (one pass to find a walkable cell plus the
+     * construction of the road network). Space: O(W·H) for the roads of the network.</p>
+     *
      * @throws InvalidMapException if the map is null or has no walkable cell
      */
     public MobilityService(CityMap map) throws InvalidMapException {

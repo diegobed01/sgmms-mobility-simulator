@@ -26,6 +26,7 @@ public class ScoreCalculator {
     /** Points subtracted when the route cost is above WASTE_RATIO times the optimum (CyED RF35). */
     public static final int RESOURCE_PENALTY = 15;
 
+    /** Creates a calculator. It keeps no state, so one instance can score every incident. Time O(1). */
     public ScoreCalculator() {
     }
 

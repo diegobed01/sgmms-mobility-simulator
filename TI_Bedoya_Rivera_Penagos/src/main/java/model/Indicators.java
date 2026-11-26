@@ -15,6 +15,11 @@ public class Indicators {
     private final double averageResponseTime;
     private final int unreachableIncidents;
 
+    /**
+     * Creates an immutable snapshot of the basic indicators (RF-13); the graph indicators stay in 0. Values are
+     * stored as given; the validation is done by {@link IndicatorService}.
+     * <p>Time: O(1). Space: O(1).</p>
+     */
     public Indicators(int totalIncidents, int accidents, int robberies, int fires,
                       int availableVehicles, int score) {
         this.totalIncidents = totalIncidents;
@@ -28,7 +33,10 @@ public class Indicators {
         this.unreachableIncidents = 0;
     }
 
-    /** Indicators including the ones computed on the city graph (CyED RF30 and RF33a). */
+    /**
+     * Indicators including the ones computed on the city graph (CyED RF30 and RF33a).
+     * <p>Time: O(1). Space: O(1).</p>
+     */
     public Indicators(int totalIncidents, int accidents, int robberies, int fires, int availableVehicles,
                       int score, double coveragePercentage, double averageResponseTime, int unreachableIncidents) {
         this.totalIncidents = totalIncidents;
@@ -42,6 +50,7 @@ public class Indicators {
         this.unreachableIncidents = unreachableIncidents;
     }
 
+    /* Getters: O(1) time and space. */
     public int getTotalIncidents() { return totalIncidents; }
     public int getAccidents() { return accidents; }
     public int getRobberies() { return robberies; }

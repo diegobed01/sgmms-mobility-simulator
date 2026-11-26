@@ -33,7 +33,11 @@ public class OperatorKeyHandler {
     private final Operator operator;
     private String message = "";
 
-    /** @throws IllegalArgumentException if the operator is null */
+    /**
+     * Creates a handler that moves the given operator. Time O(1), space O(1).
+     *
+     * @throws IllegalArgumentException if the operator is null
+     */
     public OperatorKeyHandler(Operator operator) {
         if (operator == null) {
             throw new IllegalArgumentException("El operador no puede ser nulo.");
@@ -77,7 +81,7 @@ public class OperatorKeyHandler {
         }
     }
 
-    /** @return the explanation of the last rejected action, or an empty text if the last key was not rejected. */
+    /** @return the explanation of the last rejected action, or an empty text if the last key was not rejected. Time O(1). */
     public String getMessage() {
         return message;
     }

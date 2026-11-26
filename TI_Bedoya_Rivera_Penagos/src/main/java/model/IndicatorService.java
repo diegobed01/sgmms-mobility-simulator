@@ -12,6 +12,7 @@ public class IndicatorService {
     private Indicators indicators = new Indicators(0, 0, 0, 0, 0, 0);
     private ResponseTimeMatrix matrix; // last matrix used, for the per-zone query
 
+    /** Creates the service with every indicator in 0. Time O(1), space O(1). */
     public IndicatorService() {
     }
 

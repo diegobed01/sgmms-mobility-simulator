@@ -53,6 +53,7 @@ public class SimulationRunner {
 
     /**
      * Registers the cycle task in the simulation. Nothing runs until {@link #start()}.
+     * <p>Time: O(1). Space: O(1).</p>
      *
      * @param maxEventsPerCycle how many pending events are processed on each cycle at most
      * @throws SimulationControlException if an argument is null or {@code maxEventsPerCycle} is not positive
@@ -75,22 +76,22 @@ public class SimulationRunner {
         simulation.registerTask(this::runCycle);
     }
 
-    /** START: see {@link #send(SimulationOrder)}. */
+    /** START: see {@link #send(SimulationOrder)}. Time and space: those of {@code send}. */
     public void start() throws SimulationControlException {
         send(SimulationOrder.START);
     }
 
-    /** PAUSE: see {@link #send(SimulationOrder)}. */
+    /** PAUSE: see {@link #send(SimulationOrder)}. Time and space: those of {@code send}. */
     public void pause() throws SimulationControlException {
         send(SimulationOrder.PAUSE);
     }
 
-    /** RESUME: see {@link #send(SimulationOrder)}. */
+    /** RESUME: see {@link #send(SimulationOrder)}. Time and space: those of {@code send}. */
     public void resume() throws SimulationControlException {
         send(SimulationOrder.RESUME);
     }
 
-    /** STOP: see {@link #send(SimulationOrder)}. */
+    /** STOP: see {@link #send(SimulationOrder)}. Time and space: those of {@code send}. */
     public void stop() throws SimulationControlException {
         send(SimulationOrder.STOP);
     }

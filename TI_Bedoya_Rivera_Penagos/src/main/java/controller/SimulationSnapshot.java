@@ -18,6 +18,9 @@ public final class SimulationSnapshot {
     private final Indicators indicators;
 
     /**
+     * Creates an immutable snapshot of the simulation for the view.
+     * <p>Time: O(1). Space: O(1).</p>
+     *
      * @param lastEvent the last processed event, or null if none has been processed yet
      */
     public SimulationSnapshot(ExecutionState state, int cycle, int pendingEvents, int processedEvents,
@@ -30,27 +33,32 @@ public final class SimulationSnapshot {
         this.indicators = indicators;
     }
 
+    /** @return the execution state when the snapshot was taken. Time O(1). */
     public ExecutionState getState() {
         return state;
     }
 
+    /** @return the number of completed cycles. Time O(1). */
     public int getCycle() {
         return cycle;
     }
 
+    /** @return the events waiting to be processed. Time O(1). */
     public int getPendingEvents() {
         return pendingEvents;
     }
 
+    /** @return the events processed so far. Time O(1). */
     public int getProcessedEvents() {
         return processedEvents;
     }
 
-    /** @return the last processed event, or null if none has been processed yet. */
+    /** @return the last processed event, or null if none has been processed yet. Time O(1). */
     public SimulationEvent getLastEvent() {
         return lastEvent;
     }
 
+    /** @return the indicators when the snapshot was taken. Time O(1). */
     public Indicators getIndicators() {
         return indicators;
     }

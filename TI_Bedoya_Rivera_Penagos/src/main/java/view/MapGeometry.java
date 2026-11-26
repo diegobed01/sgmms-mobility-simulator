@@ -13,6 +13,9 @@ public final class MapGeometry {
     private final double offsetY;
 
     /**
+     * Computes the cell size and offsets that fit the map in the canvas.
+     * <p>Time: O(1). Space: O(1).</p>
+     *
      * @param columns number of columns of the map (its width in cells)
      * @param rows    number of rows of the map (its height in cells)
      * @param width   width of the canvas in pixels
@@ -34,7 +37,7 @@ public final class MapGeometry {
         this.offsetY = (height - cellSize * rows) / 2;
     }
 
-    /** @return the side of a cell in pixels (cells are square, so the map keeps its proportions). */
+    /** @return the side of a cell in pixels (cells are square, so the map keeps its proportions). Time O(1). */
     public double getCellSize() {
         return cellSize;
     }
