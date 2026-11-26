@@ -117,14 +117,42 @@ public class DispatchManager {
     }
 
     /**
-     * A crashed vehicle cannot leave its cell, but it can attend the accident it is standing on (it does
-     * not have to move), so the accident can always be resolved even if every ambulance crashed.
-     * Time O(1) average.
+     * A crashed vehicle never attends its own accident: another vehicle of the right type has to come.
+     * The only exception avoids a game that can never go on: when EVERY vehicle that could attend the accident
+     * crashed (for example the two ambulances crashed into each other), one of the crashed ones standing on
+     * the accident attends it there, without moving.
+     * <p>Time: O(v) for v vehicles. Space: O(1).</p>
      */
-    private boolean canAttendFromHere(Vehicle vehicle, Incident incident) {
+    private boolean isLastResort(Vehicle vehicle, Incident incident) {
         String accident = getBlockingAccident(vehicle.getId());
-        return accident == null
-                || (accident.equals(incident.getId()) && vehicle.getPosition().equals(incident.getLocation()));
+        if (accident == null || !accident.equals(incident.getId())
+                || !vehicle.getPosition().equals(incident.getLocation())
+                || (vehicle.getStatus() != VehicleStatus.AVAILABLE && vehicle.getStatus() != VehicleStatus.EN_ROUTE)) {
+            return false;
+        }
+        for (Vehicle other : vehicles.getAllVehicles()) {
+            if (VehicleCompatibility.isCompatible(other.getType(), incident.getType()) && !isImmobilized(other.getId())
+                    && other.getStatus() != VehicleStatus.OUT_OF_SERVICE) {
+                return false; // that one can come, even if it has to finish another call first
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The crashed vehicle was going to another incident and has to stay at the accident: that incident goes
+     * back to the dispatch queue without a vehicle, so the operator can send another one.
+     * Time O(n) for the dispatch queue. Space O(1).
+     */
+    private void abandonMission(Vehicle vehicle) {
+        Incident previous = incidents.findIncidentById(vehicle.getAssignedIncidentId());
+        incidents.rollbackAssignment(previous);
+        dispatches.remove(previous.getId());
+        vehicle.setStatus(VehicleStatus.AVAILABLE);
+        vehicle.setAssignedIncidentId(null);
+        vehicle.setPlannedRoute(null);
+        publish(EventType.VEHICLE_STATUS_CHANGED, vehicle.getId() + " deja " + previous.getId()
+                + " para atender el choque donde está");
     }
 
     /**
@@ -178,8 +206,11 @@ public class DispatchManager {
     }
 
     private boolean isCandidate(Vehicle vehicle, Incident incident) {
-        return vehicle.getStatus() == VehicleStatus.AVAILABLE && canAttendFromHere(vehicle, incident)
-                && VehicleCompatibility.isCompatible(vehicle.getType(), incident.getType());
+        if (!VehicleCompatibility.isCompatible(vehicle.getType(), incident.getType())) {
+            return false;
+        }
+        return (vehicle.getStatus() == VehicleStatus.AVAILABLE && !isImmobilized(vehicle.getId()))
+                || isLastResort(vehicle, incident);
     }
 
     /** @return true without network, or if the matrix has a finite distance. Time O(1). */
@@ -221,7 +252,8 @@ public class DispatchManager {
      * @throws VehicleNotFoundException          if the vehicle does not exist
      * @throws IncidentNotFoundException         if the incident does not exist
      * @throws InvalidAssignmentException        if the incident is resolved, in progress or already has a vehicle
-     * @throws VehicleNotAvailableException      if the vehicle is not AVAILABLE
+     * @throws VehicleNotAvailableException      if the vehicle is not AVAILABLE (a crashed vehicle can only attend
+     *                                           its own accident when no other one can, see isLastResort)
      * @throws IncompatibleVehicleTypeException  if the vehicle type cannot attend the incident type
      * @throws InvalidAssignmentException        also if, with road network, no route joins the vehicle and the incident,
      *                                           or if the vehicle crashed and its accident is not resolved yet
@@ -240,10 +272,12 @@ public class DispatchManager {
             throw new InvalidAssignmentException("El incidente " + incidentId + " ya tiene asignado el vehículo "
                     + incident.getAssignedVehicleId() + ".");
         }
-        if (vehicle.getStatus() != VehicleStatus.AVAILABLE) {
+        boolean lastResort = VehicleCompatibility.isCompatible(vehicle.getType(), incident.getType())
+                && isLastResort(vehicle, incident);
+        if (vehicle.getStatus() != VehicleStatus.AVAILABLE && !lastResort) {
             throw new VehicleNotAvailableException(vehicleId);
         }
-        if (!canAttendFromHere(vehicle, incident)) {
+        if (isImmobilized(vehicleId) && !lastResort) {
             throw new InvalidAssignmentException("El vehículo " + vehicleId + " chocó y no se puede mover hasta que"
                     + " se resuelva el accidente " + getBlockingAccident(vehicleId) + ".");
         }
@@ -261,6 +295,9 @@ public class DispatchManager {
         }
         if (!confirmed) {
             return false;
+        }
+        if (lastResort && vehicle.getStatus() == VehicleStatus.EN_ROUTE) {
+            abandonMission(vehicle);
         }
         DispatchRecord record = null;
         if (route != null) {
