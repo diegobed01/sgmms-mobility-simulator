@@ -1,28 +1,43 @@
 package controller;
 
+import exceptions.InvalidIncidentException;
 import exceptions.InvalidMapException;
 import exceptions.InvalidPositionException;
+import exceptions.InvalidVehicleException;
 import javafx.fxml.FXML;
 import javafx.scene.canvas.Canvas;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import model.CityMap;
 import model.Direction;
+import model.EmergencyCorridorService;
+import model.Incident;
+import model.IncidentManager;
+import model.IncidentType;
 import model.Movement;
 import model.Operator;
 import model.Position;
+import model.Road;
+import model.Severity;
 import model.Vehicle;
+import model.VehicleManager;
+import model.VehicleStatus;
 import model.VehicleType;
 import model.structures.LinkedList;
+import view.MapGeometry;
 import view.MapRenderer;
+import view.MapSnapshot;
 
 /**
- * Controller of the Traffic Map screen (RF-2). It knows the model (CityMap, Operator) and the view
- * (MapRenderer): it passes the keys to the operator and repaints after every change. The renderer only
- * reads the model.
+ * Controller of the Traffic Map screen (RF-2, RF-12). It knows the model (CityMap, Operator, VehicleManager,
+ * IncidentManager, EmergencyCorridorService) and the view (MapRenderer): it passes the keys to the operator,
+ * builds a {@link MapSnapshot} and repaints after every change. The renderer only reads the model.
  * <p>
- * The map is a provisional one written in this class until the JSON loading (RF-15) is connected.
+ * The map, the vehicles and the incidents are provisional ones written in this class until the JSON loading
+ * (RF-15) and the other screens are connected.
  * </p>
  */
 public class MapController {
@@ -48,12 +63,19 @@ public class MapController {
     @FXML
     private Label messageLabel;
 
+    @FXML
+    private CheckBox corridorsCheck;
+
     private final MapRenderer renderer = new MapRenderer();
     private CityMap map;
     private Operator operator;
     private OperatorKeyHandler keyHandler;
+    private VehicleManager vehicleManager;
+    private IncidentManager incidentManager;
+    private LinkedList<Road> corridors = new LinkedList<>();
     private Direction facing = Direction.DOWN;
-    private LinkedList<Vehicle> vehicles = new LinkedList<>();
+    /** Vehicles given by another screen with {@link #setVehicles}; null means the ones of the vehicle manager. */
+    private LinkedList<Vehicle> externalVehicles;
 
     @FXML
     private void initialize() {
@@ -61,14 +83,18 @@ public class MapController {
             map = new CityMap(DEFAULT_GRID);
             operator = new Operator(map, new Position(0, 0));
             keyHandler = new OperatorKeyHandler(operator);
-            vehicles = demoFleet();
-        } catch (InvalidMapException | InvalidPositionException e) {
+            loadProvisionalData();
+        } catch (InvalidMapException | InvalidPositionException | InvalidVehicleException
+                 | InvalidIncidentException e) {
             messageLabel.setText("No se pudo preparar el mapa: " + e.getMessage());
         }
+        loadCorridors();
+        corridorsCheck.setOnAction(event -> refresh());
         mapCanvas.widthProperty().bind(canvasHolder.widthProperty());
         mapCanvas.heightProperty().bind(canvasHolder.heightProperty());
         mapCanvas.widthProperty().addListener((observable, oldValue, newValue) -> refresh());
         mapCanvas.heightProperty().addListener((observable, oldValue, newValue) -> refresh());
+        mapCanvas.setOnMouseClicked(this::onMouseClicked);
         // The keys are caught on the scene so the map answers without having to click it first.
         mapCanvas.sceneProperty().addListener((observable, oldScene, scene) -> {
             if (scene != null) {
@@ -76,6 +102,41 @@ public class MapController {
             }
         });
         refresh();
+    }
+
+    /** Provisional vehicles and incidents, to see every layer of the map before the real data is connected. */
+    private void loadProvisionalData() throws InvalidVehicleException, InvalidIncidentException {
+        incidentManager = new IncidentManager(map);
+        vehicleManager = new VehicleManager(map, incidentManager);
+        Incident accident = incidentManager.registerIncident(IncidentType.ACCIDENT, new Position(5, 3),
+                Severity.HIGH, "Choque en la vía principal");
+        incidentManager.registerIncident(IncidentType.ROBBERY, new Position(7, 4),
+                Severity.LOW, "Robo en zona comercial");
+        incidentManager.registerIncident(IncidentType.FIRE, new Position(2, 5),
+                Severity.MEDIUM, "Incendio en zona residencial");
+        Vehicle ambulance = vehicleManager.registerVehicle("AMB-1", VehicleType.AMBULANCE, new Position(0, 3));
+        vehicleManager.registerVehicle("PAT-1", VehicleType.PATROL, new Position(9, 0));
+        vehicleManager.registerVehicle("FIR-1", VehicleType.FIRE_TRUCK, new Position(9, 7));
+        vehicleManager.registerVehicle("PAT-2", VehicleType.PATROL, new Position(0, 7));
+        vehicleManager.changeVehicleStatus(ambulance.getId(), VehicleStatus.EN_ROUTE, accident.getId());
+        vehicleManager.changeVehicleStatus("PAT-2", VehicleStatus.OUT_OF_SERVICE, null);
+    }
+
+    /**
+     * Asks the emergency corridors (RF-12) once. While the service is not implemented the layer stays empty and
+     * the message bar says so.
+     */
+    private void loadCorridors() {
+        if (map == null) {
+            return;
+        }
+        try {
+            corridors = new EmergencyCorridorService(map).getEmergencyCorridors();
+        } catch (InvalidMapException | UnsupportedOperationException e) {
+            corridors = new LinkedList<>();
+            corridorsCheck.setDisable(true);
+            messageLabel.setText("No se pudieron calcular los corredores de emergencia: " + e.getMessage());
+        }
     }
 
     private void onKeyPressed(KeyEvent event) {
@@ -97,23 +158,40 @@ public class MapController {
         refresh();
     }
 
+    /** A click on a cell tells what is on it. It only reads the model. */
+    private void onMouseClicked(MouseEvent event) {
+        if (map == null) {
+            return;
+        }
+        MapGeometry geometry = new MapGeometry(map.getWidth(), map.getHeight(),
+                mapCanvas.getWidth(), mapCanvas.getHeight());
+        int column = geometry.columnAt(event.getX());
+        int row = geometry.rowAt(event.getY());
+        if (column < 0 || row < 0) {
+            messageLabel.setText("Posición fuera del mapa.");
+            return;
+        }
+        messageLabel.setText(buildSnapshot().describeCell(new Position(column, row)));
+    }
+
     /**
-     * Vehicles shown on the map. Other screens (or the JSON load) can replace the example fleet.
+     * Vehicles shown on the map. Other screens (or the JSON load) can replace the provisional ones.
      *
-     * @param vehicles vehicles to draw; null leaves the map without vehicles
+     * @param vehicles vehicles to draw; null goes back to the vehicles of the vehicle manager
      */
     public void setVehicles(LinkedList<Vehicle> vehicles) {
-        this.vehicles = vehicles == null ? new LinkedList<>() : vehicles;
+        this.externalVehicles = vehicles;
         refresh();
     }
 
-    /** Example fleet, one vehicle of each type, until the vehicles of vehicles.json are connected. */
-    private static LinkedList<Vehicle> demoFleet() {
-        LinkedList<Vehicle> fleet = new LinkedList<>();
-        fleet.addLast(new Vehicle("PAT-01", VehicleType.PATROL, new Position(5, 3)));
-        fleet.addLast(new Vehicle("AMB-01", VehicleType.AMBULANCE, new Position(4, 6)));
-        fleet.addLast(new Vehicle("BOM-01", VehicleType.FIRE_TRUCK, new Position(9, 0)));
-        return fleet;
+    private MapSnapshot buildSnapshot() {
+        LinkedList<Vehicle> vehicles = externalVehicles != null ? externalVehicles
+                : vehicleManager == null ? null : vehicleManager.getAllVehicles();
+        return new MapSnapshot(map,
+                operator == null ? null : operator.getPosition(),
+                vehicles,
+                incidentManager == null ? null : incidentManager.getActiveIncidents(),
+                corridorsCheck.isSelected() ? corridors : null);
     }
 
     /** Repaints the map. Called after every change of the model or of the size of the canvas. */
@@ -122,6 +200,6 @@ public class MapController {
             return;
         }
         renderer.draw(mapCanvas.getGraphicsContext2D(), mapCanvas.getWidth(), mapCanvas.getHeight(),
-                map, operator == null ? null : operator.getPosition(), facing, vehicles);
+                buildSnapshot(), facing);
     }
 }
