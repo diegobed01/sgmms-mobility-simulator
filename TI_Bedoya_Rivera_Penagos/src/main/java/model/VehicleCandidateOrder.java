@@ -9,7 +9,8 @@ import java.util.Comparator;
  * {@code compare(a, b) > 0} means <b>a is a better candidate than b</b>.
  * <p>Without a response matrix (no road network):</p>
  * <ol>
- *   <li>Natural type first (ambulance before patrol for an accident), see {@link VehicleCompatibility#rank}.</li>
+ *   <li>Only the type of the incident is a candidate (patrol: robbery, fire truck: fire, ambulance:
+ *       accident), see {@link VehicleCompatibility#rank}.</li>
  *   <li>Closer to the incident (Manhattan distance).</li>
  *   <li>Smaller ID, as a deterministic tiebreak.</li>
  * </ol>
