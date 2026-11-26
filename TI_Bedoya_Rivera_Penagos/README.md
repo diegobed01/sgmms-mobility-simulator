@@ -26,7 +26,10 @@ mvn clean compile                          # compilar
 mvn test                                   # pruebas unitarias
 mvn test surefire-report:report-only       # reporte HTML -> target/reports/surefire.html
 mvn javadoc:javadoc                        # Javadoc (incluye complejidades)
+mvn javafx:run                             # interfaz gráfica
 ```
+
+La interfaz es una sola ventana: arriba los controles de la simulación (iniciar, pausar, guardar, cargar) y los indicadores en vivo; a la izquierda el menú con los tres escenarios (Centro de Monitoreo, Mapa y despacho, Panel de incidentes) y las herramientas (vehículos, estadísticas, árbol de incidentes). En el Mapa, el panel de la derecha permite atender, asignar, iniciar y resolver incidentes mientras se ven los vehículos moverse.
 
 ## Estructura
 

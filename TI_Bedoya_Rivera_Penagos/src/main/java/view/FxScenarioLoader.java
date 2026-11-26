@@ -47,7 +47,17 @@ public class FxScenarioLoader implements ScenarioLoader {
 
     @Override
     public void load(Scenario scenario) throws Exception {
-        String path = ScenarioCatalog.fxml(scenario);
+        loadView(ScenarioCatalog.fxml(scenario));
+    }
+
+    /**
+     * Puts any screen inside the central area (the three scenarios and the extra tools of the menu:
+     * vehicles, statistics and incident tree), so the operator works in a single window.
+     *
+     * @param path FXML resource, or null for the Monitoring Center
+     * @throws Exception if the FXML is missing or broken; the previous content stays
+     */
+    public void loadView(String path) throws Exception {
         Node content;
         Object controller = null;
         if (path == null) {

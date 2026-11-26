@@ -1,0 +1,189 @@
+/*
+ * SGMMS visual style. Applied to every window by app.Main, on top of JavaFX's default theme (Modena).
+ * Inline styles of a screen (setStyle) still win over these rules.
+ */
+
+/* ------------------------------------------------------------ base */
+
+.root {
+    -fx-font-family: "Segoe UI", "Helvetica Neue", "Arial";
+    -fx-font-size: 13px;
+    -fx-background-color: #f4f6fb;
+    -fx-accent: #1a73e8;
+    -fx-focus-color: #1a73e8;
+    -fx-faint-focus-color: #1a73e822;
+}
+
+/* ------------------------------------------------------------ buttons */
+
+.button {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 6;
+    -fx-border-color: #cfd8e3;
+    -fx-border-radius: 6;
+    -fx-padding: 7 14 7 14;
+    -fx-text-fill: #1f2937;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: #eef4fe;
+    -fx-border-color: #1a73e8;
+}
+
+.button:pressed {
+    -fx-background-color: #dbe7fc;
+}
+
+.button:focused {
+    -fx-border-color: #1a73e8;
+}
+
+.button:disabled {
+    -fx-opacity: 0.5;
+}
+
+.button.primary {
+    -fx-background-color: #1a73e8;
+    -fx-border-color: #1a73e8;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.button.primary:hover {
+    -fx-background-color: #1558b0;
+    -fx-border-color: #1558b0;
+}
+
+.button.success {
+    -fx-background-color: #1e8e3e;
+    -fx-border-color: #1e8e3e;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.button.success:hover {
+    -fx-background-color: #176f30;
+    -fx-border-color: #176f30;
+}
+
+.button.danger {
+    -fx-background-color: #ffffff;
+    -fx-border-color: #d93025;
+    -fx-text-fill: #d93025;
+    -fx-font-weight: bold;
+}
+
+.button.danger:hover {
+    -fx-background-color: #fdecea;
+}
+
+/* navigation tiles of the main window */
+.button.tile {
+    -fx-pref-width: 210;
+    -fx-pref-height: 70;
+    -fx-alignment: center-left;
+    -fx-text-alignment: left;
+    -fx-padding: 10 16 10 16;
+    -fx-font-size: 13px;
+    -fx-background-radius: 10;
+    -fx-border-radius: 10;
+    -fx-border-color: #dfe5ee;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.06), 6, 0, 0, 1);
+}
+
+.button.tile:hover {
+    -fx-border-color: #1a73e8;
+    -fx-background-color: #f5f9ff;
+}
+
+/* ------------------------------------------------------------ header and cards */
+
+.app-header {
+    -fx-background-color: linear-gradient(to right, #0b3d91, #1a73e8);
+    -fx-padding: 18 24 18 24;
+}
+
+.app-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+.app-subtitle {
+    -fx-text-fill: #dce8ff;
+    -fx-font-size: 13px;
+}
+
+.card {
+    -fx-background-color: #ffffff;
+    -fx-background-radius: 10;
+    -fx-border-color: #e3e8f0;
+    -fx-border-radius: 10;
+    -fx-padding: 14 18 14 18;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.07), 8, 0, 0, 2);
+}
+
+.card-title {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #6b7685;
+}
+
+.card-value {
+    -fx-font-size: 14px;
+    -fx-text-fill: #1f2937;
+}
+
+.section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0b3d91;
+}
+
+/* ------------------------------------------------------------ inputs, lists and tables */
+
+.text-field, .combo-box, .choice-box, .spinner, .date-picker {
+    -fx-background-radius: 6;
+    -fx-border-radius: 6;
+}
+
+.list-view, .table-view {
+    -fx-background-radius: 8;
+    -fx-border-color: #e3e8f0;
+    -fx-border-radius: 8;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #eef2f8;
+}
+
+.table-view .column-header .label {
+    -fx-font-weight: bold;
+    -fx-text-fill: #374151;
+}
+
+.table-row-cell:selected, .list-cell:filled:selected {
+    -fx-background-color: #1a73e8;
+}
+
+.check-box .box {
+    -fx-background-radius: 4;
+}
+
+/* left menu of the single window */
+.side-menu {
+    -fx-background-color: #ffffff;
+    -fx-border-color: transparent #e3e8f0 transparent transparent;
+}
+
+.button.nav-button {
+    -fx-alignment: center-left;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 8 12 8 12;
+}
+
+.button.nav-button:hover {
+    -fx-background-color: #e8f0fe;
+}

@@ -32,11 +32,11 @@ public final class ScenarioCatalog {
     public static String description(Scenario scenario) {
         switch (require(scenario)) {
             case MONITORING_CENTER:
-                return "Incidentes activos ordenados por prioridad. Se generan solos mientras la simulación corre.";
+                return "Resumen de la ciudad e incidentes activos ordenados por prioridad. Se generan solos mientras la simulación corre.";
             case TRAFFIC_MAP:
-                return "Mueve al operador con W, A, S, D o las flechas. U deshace el último movimiento.";
+                return "Mapa en vivo con el panel de despacho a la derecha: selecciona un incidente (en la lista o con clic en el mapa) y asígnalo o resuélvelo sin cambiar de pantalla.";
             default:
-                return "Registra, consulta y actualiza incidentes.";
+                return "Registra, consulta, asigna y resuelve incidentes con todos sus datos.";
         }
     }
 
